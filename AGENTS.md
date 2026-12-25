@@ -91,8 +91,7 @@ read-only. The capture creates the `objects` bucket.
 | `osw_builder/capture/` | Offline mount with libguestfs, neogit commit |
 | `osw_builder/updates/` | Update search and install, Windows and Ubuntu |
 
-Tests are in `tests/` and next to the code (`test_*.py`). The `osw-capture-tool` script in
-`pyproject.toml` is broken: `osw_builder.capture` has no `main`.
+Tests are in `tests/` and next to the code (`test_*.py`).
 
 ## Workflows (`.github/workflows/`)
 
