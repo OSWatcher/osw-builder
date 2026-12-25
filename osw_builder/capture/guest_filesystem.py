@@ -122,15 +122,22 @@ class LibguestFSMnt:
                     yield
                 finally:
                     self._logger.info("Unmounting local filesystem")
-                    # bug with unmount local guestfs
-                    # need to make at least one filesystem requests otherwise fusermount might hang
-                    os.scandir(Path(self._local_mntpnt))
-                    # bug with umount_local()
-                    # need to call fusermount -u manually
-                    # self.gfs.umount_local()
-                    subprocess.check_call(["fusermount", "-u", self._local_mntpnt])
-                    # Join the thread after unmounting since fusermount frees the thread
-                    self._thread_mnt_local.join()
+                    try:
+                        # bug with unmount local guestfs
+                        # need to make at least one filesystem requests otherwise fusermount might hang
+                        with os.scandir(self._local_mntpnt):
+                            pass
+                    except OSError as e:
+                        # neogit skips unreadable files: this is where a dead appliance gets noticed
+                        raise RuntimeError("libguestfs appliance died: a commit made from it is truncated") from e
+                    finally:
+                        # bug with umount_local()
+                        # need to call fusermount -u manually
+                        # self.gfs.umount_local()
+                        if subprocess.call(["fusermount", "-u", self._local_mntpnt]) != 0:
+                            subprocess.check_call(["fusermount", "-uz", self._local_mntpnt])
+                        # Join the thread after unmounting since fusermount frees the thread
+                        self._thread_mnt_local.join()
                     self._logger.info("Local filesystem unmount completed")
 
             # Try standard libguestfs OS detection first
