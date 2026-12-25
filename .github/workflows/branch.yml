@@ -52,8 +52,6 @@ jobs:
               branch = '${{ github.event.inputs.branch }}' or 'master'
               os_list = branches[branch]
               only = '${{ github.event.inputs.only }}' or None
-              if only:
-                os_list = [os for os in os_list if os == only]
 
               # Reverse the os_list to start from the first commit
               os_list = os_list[::-1]
@@ -69,6 +67,12 @@ jobs:
                       'os_name': os_name,
                       'before': before
                   })
+
+              # Filter last: 'before' depends on the neighbours in the full list
+              if only:
+                  matrix_entries = [entry for entry in matrix_entries if entry['os_name'] == only]
+              if not matrix_entries:
+                  raise SystemExit(f"No image to capture: '{only}' is not in branch '{branch}'")
 
               with open(os.environ['GITHUB_OUTPUT'], 'a') as o:
                 matrix = {
