@@ -181,7 +181,7 @@ class TestDockerVolumeGeneration:
 
         expected = {
             "/cache": {"bind": "/cache", "mode": "rw"},
-            "/packer/templates": {"bind": "/output_parent", "mode": "rw"},
+            "/packer/templates": {"bind": "/packer", "mode": "rw"},
             # No response file mounting for Ubuntu - served via http_content
             "/packer/templates/ubuntu.pkrvars.hcl": {"bind": "/packer/ubuntu.pkrvars.hcl", "mode": "ro"},
             "/packer/templates/ubuntu.pkrvars/preseed.pkrvars.hcl": {
@@ -215,7 +215,7 @@ class TestDockerVolumeGeneration:
 
         expected = {
             "/cache": {"bind": "/cache", "mode": "rw"},
-            "/packer/templates": {"bind": "/output_parent", "mode": "rw"},
+            "/packer/templates": {"bind": "/packer", "mode": "rw"},
             "/tmp/Autounattend.xml": {"bind": "/packer/answer_files/windows/Autounattend.xml", "mode": "ro"},
             "/packer/templates/windows.pkrvars.hcl": {"bind": "/packer/windows.pkrvars.hcl", "mode": "ro"},
         }
@@ -241,7 +241,7 @@ class TestDockerVolumeGeneration:
 
         expected = {
             "/cache": {"bind": "/cache", "mode": "rw"},
-            "/packer/templates": {"bind": "/output_parent", "mode": "rw"},
+            "/packer/templates": {"bind": "/packer", "mode": "rw"},
             "/tmp/config.cfg": {"bind": "/packer/answer_files/custom/config.cfg", "mode": "ro"},
         }
 
