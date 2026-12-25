@@ -103,8 +103,11 @@ jobs:
 
   plugins_os_branch:
     needs: [capture, build_matrix, plugins_main_branch]
+    # also run when the plugins failed on some commits of the main branch
+    if: ${{ !cancelled() && needs.build_matrix.result == 'success' && needs.capture.result == 'success' }}
     uses: ./.github/workflows/plugins.yml
     strategy:
+      fail-fast: false
       matrix: ${{ fromJSON(needs.build_matrix.outputs.matrix) }}
       max-parallel: 1
     with:

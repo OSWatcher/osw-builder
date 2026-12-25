@@ -73,6 +73,8 @@ jobs:
     # check non empty matrix
     if: ${{ fromJson(needs.build_matrix.outputs.matrix).commit[0] != null }}
     strategy:
+      # a commit that fails must not cancel the others
+      fail-fast: false
       matrix:
         commit: ${{ fromJson(needs.build_matrix.outputs.matrix).commit }}
       max-parallel: 20
