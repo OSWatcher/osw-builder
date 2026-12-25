@@ -253,17 +253,13 @@ def capture_os(os_name, args):
 
         # First, search for available updates
         with vagrant.up_down_ctxt(vagrant_dir, no_destroy=True):
-            try:
-                available_updates = search_updates(vagrant_dir, os_type)
-                logging.info("Found %d available updates:", len(available_updates))
-                for i, update in enumerate(available_updates):
-                    logging.info("  [%d] %s: %s", i + 1, update.name, update.description)
+            available_updates = search_updates(vagrant_dir, os_type)
+            logging.info("Found %d available updates:", len(available_updates))
+            for i, update in enumerate(available_updates):
+                logging.info("  [%d] %s: %s", i + 1, update.name, update.description)
 
-                if not available_updates:
-                    logging.info("No updates available")
-                    return
-            except Exception as e:
-                logging.error("Failed to search for updates: %s", e, exc_info=True)
+            if not available_updates:
+                logging.info("No updates available")
                 return
 
         apply_updates = entry.get("apply_updates", config.runtime_config.apply_updates)
@@ -271,6 +267,7 @@ def capture_os(os_name, args):
             return
 
         # Install each update with full vagrant cycle
+        failed_updates = []
         for index, update in enumerate(available_updates):
             # Check blacklist for Windows updates
             if os_type == OSType.WINDOWS:
@@ -295,31 +292,34 @@ def capture_os(os_name, args):
             try:
                 # Full vagrant cycle: up -> install -> halt -> snapshot
                 with vagrant.up_down_ctxt(vagrant_dir, no_destroy=True):
-                    success = install_update(vagrant_dir, os_type, update)
-                    if success:
-                        logging.info("✅ Update %s installed successfully", update.name)
-                    else:
-                        logging.warning("❌ Update %s installation failed", update.name)
-                        continue
-
-                # Create snapshot after successful installation and halt
-                snap = Snapshot(snapshot_name, update.description)
-                vagrant.snapshot_save(vagrant_dir, snap.to_raw_tag())
-                logging.info("📸 Snapshot created: %s", snapshot_name)
-
-                # Capture git commit
-                capture_neogit(
-                    qcow_path, snapshot_name, branch_name=branch_name, unique=True, desc=update.description, date=None
-                )
-
-                # Update previous snapshot reference for next iteration
-                previous_raw_snap = snap.to_raw_tag()
-
+                    installed = install_update(vagrant_dir, os_type, update)
             except Exception as e:
-                logging.error("Failed to install update %s: %s", update.name, e, exc_info=True)
-                # Restore previous snapshot on error
-                vagrant.snapshot_restore(vagrant_dir, previous_raw_snap)
+                logging.error("❌ Failed to install update %s: %s", update.name, e, exc_info=True)
+                failed_updates.append(update.name)
+                installed = False
 
+            if not installed:
+                # the next update must not be built on top of this attempt
+                vagrant.snapshot_restore(vagrant_dir, previous_raw_snap)
+                continue
+            logging.info("✅ Update %s installed successfully", update.name)
+
+            # An error from here on must stop the run: once a later update is committed, this one can
+            # only be appended after it. A rerun captures the existing snapshots in order.
+            snap = Snapshot(snapshot_name, update.description)
+            vagrant.snapshot_save(vagrant_dir, snap.to_raw_tag())
+            logging.info("📸 Snapshot created: %s", snapshot_name)
+
+            # Capture git commit
+            capture_neogit(
+                qcow_path, snapshot_name, branch_name=branch_name, unique=True, desc=update.description, date=None
+            )
+
+            # Update previous snapshot reference for next iteration
+            previous_raw_snap = snap.to_raw_tag()
+
+        if failed_updates:
+            raise RuntimeError(f"Updates failed to install: {', '.join(failed_updates)}")
         logging.info("All updates installation complete")
         return
 
