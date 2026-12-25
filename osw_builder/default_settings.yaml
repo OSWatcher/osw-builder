@@ -1,4 +1,4 @@
-# ISO sources are not provided. Set source: to a local path or URL for each image.
+# Ubuntu images have an ISO URL. Windows ISOs are not provided: set source: to a local path or URL.
 # Windows 10/11: https://www.microsoft.com/software-download/ — older versions: https://archive.org
 # Ubuntu: https://ubuntu.com/download/server — EOL versions: https://old-releases.ubuntu.com/releases/
 ---

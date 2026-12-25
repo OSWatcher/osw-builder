@@ -5,7 +5,7 @@
 [![CI](https://github.com/OSWatcher/osw-builder/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/OSWatcher/osw-builder/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-blue.svg)](https://oswatcher.github.io/osw-builder/)
 
-> Turn an OS ISO into a queryable graph snapshot. osw-builder builds a VM image from an installer ISO, then captures its filesystem and registry into a Neo4j graph — fully unattended — so you can diff and query operating systems the way you query a git history.
+> Turn an OS ISO into a queryable graph snapshot. osw-builder builds a VM image from an installer ISO, then captures its filesystem into a Neo4j graph — fully unattended — so you can diff and query operating systems the way you query a git history.
 
 It feeds a queryable graph of operating system evolution covering Windows 95 → 11 and Ubuntu 6.10 → 25.04.
 
@@ -13,8 +13,10 @@ It feeds a queryable graph of operating system evolution covering Windows 95 →
 
 1. Build a VM image from an ISO using Packer (runs inside Docker, no local Packer install needed)
 2. Register the image with Vagrant/libvirt
-3. Capture the filesystem and registry into Neo4j via [neogit](https://github.com/OSWatcher/neogit) as content-addressed Merkle trees
+3. Capture the filesystem into Neo4j via [neogit](https://github.com/OSWatcher/neogit) as content-addressed Merkle trees
 4. Optionally search for and install OS updates, snapshotting and capturing after each one
+
+The Windows registry is extracted afterwards from the captured commits, by the separate [plugins workflow](.github/workflows/plugins.yml).
 
 ```
 ISO ─▶ image_builder ─▶ vagrant ─▶ capture ─▶ updates ─▶ Neo4j graph
@@ -71,48 +73,27 @@ System dependencies (QEMU, libvirt, Vagrant, Docker, libguestfs) are not Python 
 
 ## Configuration
 
-### `config.yaml` — your local config (not committed)
-
-Override any value from `default_settings.yaml`. At minimum, provide ISO paths:
-
-```yaml
-images:
-  - name: win10-22h2-19045.2006
-    source: /path/to/Win10_22H2.iso
-
-  - name: ubuntu-22.04
-    source: https://releases.ubuntu.com/jammy/ubuntu-22.04.4-live-server-amd64.iso
-```
-
-You can also override the libvirt connection URI, storage pool, or any build/runtime config:
-
-```yaml
-storage_pool: default
-images:
-  - name: ubuntu-22.04
-    source: /data/isos/ubuntu-22.04.4-live-server-amd64.iso
-    runtime_config:
-      search_updates: true
-```
-
 ### `osw_builder/default_settings.yaml` — image catalogue
 
-Defines all supported images with their build configuration (Packer template, answer files, product keys) and runtime configuration (whether to search for updates, capture idle state, etc.). ISO `source:` fields are intentionally left `null` — fill them in your local `config.yaml`.
+Defines all supported images with their build configuration (Packer template, answer files, product keys) and runtime configuration (whether to search for updates, capture idle state, etc.). Ubuntu images ship with an ISO URL; for Windows images `source:` is `null`, so set it in this file to a local path or URL before building.
 
 ### neogit credentials
 
-osw-builder uses neogit to write the graph to Neo4j and the file contents to object storage. Create `~/.secrets.toml` with at least the Neo4j connection:
+osw-builder uses neogit to write the graph to Neo4j and the file contents to object storage. It is configured with `NEOGIT_*` environment variables. Set at least the Neo4j credentials:
 
-```toml
-[default]
-NEO4J_URI = "bolt://localhost:7687"
-NEO4J_USER = "neo4j"
-NEO4J_PASSWORD = "your-password"
+```bash
+# Neo4j. Defaults to bolt://localhost:7687; change it with
+# NEOGIT_NEO4J__PROTO, NEOGIT_NEO4J__HOST and NEOGIT_NEO4J__PORT.
+export NEOGIT_NEO4J__USER=neo4j
+export NEOGIT_NEO4J__PASSWORD=your-password
 # Object storage. neogit defaults to local filesystem storage, so MinIO is
-# optional. Add these only if you point neogit at a MinIO/S3 backend.
-MINIO_URL = "http://localhost:9000"
-MINIO_ACCESS_KEY = "minioadmin"
-MINIO_SECRET_KEY = "minioadmin"
+# optional. Set these only if you point neogit at a MinIO backend.
+export NEOGIT_OBJECT__PROVIDER=minio
+export NEOGIT_OBJECT__HOST=127.0.0.1
+export NEOGIT_OBJECT__PORT=9000
+export NEOGIT_OBJECT__SECURE=false
+export NEOGIT_OBJECT__KEY=minioadmin
+export NEOGIT_OBJECT__SECRET_KEY=minioadmin
 ```
 
 ---
@@ -152,8 +133,8 @@ image_builder        Packer runs inside a Docker container (ghcr.io/oswatcher/pa
 vagrant              The image is registered as a Vagrant/libvirt box and booted as a VM.
  │
  ▼
-capture              libguestfs inspects the offline disk image and feeds filesystem/registry
- │                   trees into Neo4j via neogit (content-addressed Merkle trees).
+capture              libguestfs inspects the offline disk image and feeds the filesystem
+ │                   tree into Neo4j via neogit (content-addressed Merkle trees).
  ▼
 updates              The VM is booted, updates are searched (Windows Update API / apt),
  │                   each update is installed, the VM is snapshotted, and the snapshot
@@ -166,10 +147,9 @@ Neo4j graph
 | Module | Role |
 |--------|------|
 | `image_builder` | Packer + Docker orchestration — builds VM images from ISOs |
-| `capture` | libguestfs-based filesystem/registry capture into Neo4j |
+| `capture` | libguestfs-based filesystem capture into Neo4j |
 | `updates` | OS update search and installation (Windows + Ubuntu) |
 | `vagrant` | VM lifecycle: define, boot, snapshot, restore, destroy |
-| `services` | Service detection within captured images |
 
 ---
 
@@ -215,7 +195,7 @@ The full documentation is organised with the [Divio system](https://docs.divio.c
 - [neogit](https://github.com/OSWatcher/neogit) — the content-addressed Merkle-tree library that backs capture
 - [packer-templates](https://github.com/OSWatcher/packer-templates) — the Packer build templates (a submodule of this repo)
 - [oswatcher](https://github.com/OSWatcher/oswatcher) — full production stack (Neo4j, MinIO, API, frontend)
-- [pywinupdate](https://github.com/OSWatcher/pywinupdate) — standalone WinRM/Ansible Windows Update CLI; independent from the OS-agnostic update orchestration in `osw_builder/updates/`, but scratches a similar itch
+- [pywinupdate](https://github.com/OSWatcher/pywinupdate) (archived) — standalone WinRM/Ansible Windows Update CLI; independent from the OS-agnostic update orchestration in `osw_builder/updates/`, but scratches a similar itch
 
 ## License
 

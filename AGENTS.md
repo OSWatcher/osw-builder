@@ -48,8 +48,7 @@ installed here as `poetry run runner`. Run them on each commit in this order: `f
 `osw_builder/settings.py` loads `osw_builder/default_settings.yaml` with Dynaconf. `OSW_BUILDER_*`
 variables override top-level keys. Schema: [configuration.md](docs/source/reference/configuration.md).
 
-- **ISO:** set `source:` (path or URL) on the image in `osw_builder/default_settings.yaml`. The
-  `config.yaml` that the docs mention is not loaded by any code.
+- **ISO:** set `source:` (path or URL) on the image in `osw_builder/default_settings.yaml`.
 - **Skipping capture:** use `--skip-neogit`. The flag overwrites the `skip_neogit` setting on every run.
 - An image must be listed in exactly one entry of `branches:`. Order matters: each image inherits the
   build settings of those above it, see
@@ -57,7 +56,7 @@ variables override top-level keys. Schema: [configuration.md](docs/source/refere
 
 ## Neo4j and object storage
 
-These variables belong to `neogit`. It does not read the `~/.secrets.toml` that the docs mention.
+These variables belong to `neogit`.
 
 | Variable | Default |
 |---|---|
@@ -92,8 +91,7 @@ read-only. The capture creates the `objects` bucket.
 | `osw_builder/capture/` | Offline mount with libguestfs, neogit commit |
 | `osw_builder/updates/` | Update search and install, Windows and Ubuntu |
 
-Tests are in `tests/` and next to the code (`test_*.py`). The `osw-capture-tool` script in
-`pyproject.toml` is broken: `osw_builder.capture` has no `main`.
+Tests are in `tests/` and next to the code (`test_*.py`).
 
 ## Workflows (`.github/workflows/`)
 

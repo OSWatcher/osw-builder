@@ -54,7 +54,6 @@ build-backend = "poetry.core.masonry.api"
 
 [tool.poetry.scripts]
 osw-builder = "osw_builder.__main__:entrypoint"
-osw-capture-tool = "osw_builder.capture:main"
 
 [tool.poe.tasks]
 fmt = "black ."

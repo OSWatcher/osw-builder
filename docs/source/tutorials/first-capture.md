@@ -39,24 +39,16 @@ For a full OSWatcher stack with MinIO object storage, an API, and a frontend, us
 
 ## Step 3 — Tell neogit where Neo4j is
 
-Create `~/.secrets.toml` so osw-builder can authenticate against Neo4j. Because neogit uses local object storage by default, the MinIO keys are optional here:
+Set the Neo4j credentials in the shell where you will run osw-builder. neogit already defaults to `bolt://localhost:7687` and to local object storage, so nothing else is needed here:
 
-```toml
-[default]
-NEO4J_URI = "bolt://localhost:7687"
-NEO4J_USER = "neo4j"
-NEO4J_PASSWORD = "your-password"
+```bash
+export NEOGIT_NEO4J__USER=neo4j
+export NEOGIT_NEO4J__PASSWORD=your-password
 ```
 
-## Step 4 — Point an image at an ISO
+## Step 4 — Check the ISO source
 
-The image catalogue in `osw_builder/default_settings.yaml` ships with every `source:` field set to `null` — you supply your own ISO. Create a `config.yaml` in the project root that overrides just the one image we care about:
-
-```yaml
-images:
-  - name: ubuntu-22.04
-    source: https://releases.ubuntu.com/jammy/ubuntu-22.04.4-live-server-amd64.iso
-```
+The `ubuntu-22.04` entry in the image catalogue, `osw_builder/default_settings.yaml`, already has a `source:` URL, so there is nothing to change.
 
 ```{tip}
 You can point `source:` at a local file path instead of a URL if you have already downloaded the ISO — this saves the download on repeated runs.
@@ -95,7 +87,7 @@ LIMIT 25
 
 ## What you have learned
 
-You ran the first three phases of osw-builder — build, register, capture — and produced a real OS snapshot in a graph database. (The fourth phase, update search, you deliberately skipped with `--search-updates=false`.) You also met the two configuration files you will use constantly: `config.yaml` for your local overrides and `default_settings.yaml` for the shared catalogue.
+You ran the first three phases of osw-builder — build, register, capture — and produced a real OS snapshot in a graph database. (The fourth phase, update search, you deliberately skipped with `--search-updates=false`.) You also met the configuration file you will use constantly: `default_settings.yaml`, the image catalogue.
 
 ## Where to go next
 

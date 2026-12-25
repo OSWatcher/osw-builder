@@ -13,7 +13,7 @@ osw-builder capture_os <os_name> [options] [--var <packer_args>...] [--before=<c
 ### Argument
 
 `<os_name>`
-: Name of the OS to capture. Must match a `name:` field in the image catalogue (`default_settings.yaml`, possibly overridden by `config.yaml`).
+: Name of the OS to capture. Must match a `name:` field in the image catalogue (`default_settings.yaml`).
 
 ### Options
 

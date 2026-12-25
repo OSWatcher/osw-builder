@@ -16,7 +16,7 @@ Designed around pure functions plus context managers for testability:
 
 ## `capture`
 
-libguestfs-based capture into Neo4j via neogit. Reads the offline disk image (no booting required) and writes the filesystem and registry as content-addressed Merkle trees.
+libguestfs-based capture into Neo4j via neogit. Reads the offline disk image (no booting required) and writes the filesystem as content-addressed Merkle trees.
 
 - `capture_neogit(qcow_path, name, ...)` — capture one snapshot as a neogit commit
 - `create_branch(name, commit)` — create the neogit branch for an OS
@@ -34,10 +34,6 @@ OS-agnostic update search and installation. Dispatches on OS type detected from 
 VM lifecycle over libvirt: define, boot, snapshot, restore, destroy. Wraps Vagrant and `virsh`.
 
 Key helpers: `box_exists`, `box_add`, `prepare_vagrantfile`, `define_vm`, `snapshot_save`/`snapshot_restore`/`snapshot_list`, `up_down_ctxt`, `ensure_destroyed`, `pool_refresh`.
-
-## `services`
-
-Service detection within captured images.
 
 ## `settings`
 
