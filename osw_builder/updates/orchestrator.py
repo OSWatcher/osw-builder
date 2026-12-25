@@ -66,11 +66,11 @@ def install_update(vagrant_dir: Path, os_type: OSType, update: Update) -> bool:
         update: Update object to install
 
     Returns:
-        True if installation (and reboot if needed) succeeded, False otherwise
+        True if installation (and reboot if needed) succeeded, False if the update is no longer offered
 
     Raises:
         ValueError: If OS type is unsupported
-        RuntimeError: If Ansible execution fails
+        RuntimeError: If Ansible execution fails, or the update is offered but was not installed
     """
     # Get connection information
     connection_info = get_vagrant_connection_info(vagrant_dir, os_type)
@@ -91,7 +91,10 @@ def install_update(vagrant_dir: Path, os_type: OSType, update: Update) -> bool:
     # For Windows, validate installation and handle reboot if needed
     if os_type == OSType.WINDOWS:
         if not validate_windows_install_result(result["facts"]):
-            return False
+            if result["facts"].get("found_update_count") == 0:
+                logging.warning("Update %s is no longer offered, skipping", update.name)
+                return False
+            raise RuntimeError(f"Update {update.name} was not installed")
 
         # Check if reboot is required and perform it
         if windows_reboot_required(result["facts"]):
