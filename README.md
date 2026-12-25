@@ -79,18 +79,21 @@ Defines all supported images with their build configuration (Packer template, an
 
 ### neogit credentials
 
-osw-builder uses neogit to write the graph to Neo4j and the file contents to object storage. Create `~/.secrets.toml` with at least the Neo4j connection:
+osw-builder uses neogit to write the graph to Neo4j and the file contents to object storage. It is configured with `NEOGIT_*` environment variables. Set at least the Neo4j credentials:
 
-```toml
-[default]
-NEO4J_URI = "bolt://localhost:7687"
-NEO4J_USER = "neo4j"
-NEO4J_PASSWORD = "your-password"
+```bash
+# Neo4j. Defaults to bolt://localhost:7687; change it with
+# NEOGIT_NEO4J__PROTO, NEOGIT_NEO4J__HOST and NEOGIT_NEO4J__PORT.
+export NEOGIT_NEO4J__USER=neo4j
+export NEOGIT_NEO4J__PASSWORD=your-password
 # Object storage. neogit defaults to local filesystem storage, so MinIO is
-# optional. Add these only if you point neogit at a MinIO/S3 backend.
-MINIO_URL = "http://localhost:9000"
-MINIO_ACCESS_KEY = "minioadmin"
-MINIO_SECRET_KEY = "minioadmin"
+# optional. Set these only if you point neogit at a MinIO backend.
+export NEOGIT_OBJECT__PROVIDER=minio
+export NEOGIT_OBJECT__HOST=127.0.0.1
+export NEOGIT_OBJECT__PORT=9000
+export NEOGIT_OBJECT__SECURE=false
+export NEOGIT_OBJECT__KEY=minioadmin
+export NEOGIT_OBJECT__SECRET_KEY=minioadmin
 ```
 
 ---
@@ -147,7 +150,6 @@ Neo4j graph
 | `capture` | libguestfs-based filesystem capture into Neo4j |
 | `updates` | OS update search and installation (Windows + Ubuntu) |
 | `vagrant` | VM lifecycle: define, boot, snapshot, restore, destroy |
-| `services` | Service detection within captured images |
 
 ---
 
@@ -193,7 +195,7 @@ The full documentation is organised with the [Divio system](https://docs.divio.c
 - [neogit](https://github.com/OSWatcher/neogit) — the content-addressed Merkle-tree library that backs capture
 - [packer-templates](https://github.com/OSWatcher/packer-templates) — the Packer build templates (a submodule of this repo)
 - [oswatcher](https://github.com/OSWatcher/oswatcher) — full production stack (Neo4j, MinIO, API, frontend)
-- [pywinupdate](https://github.com/OSWatcher/pywinupdate) — standalone WinRM/Ansible Windows Update CLI; independent from the OS-agnostic update orchestration in `osw_builder/updates/`, but scratches a similar itch
+- [pywinupdate](https://github.com/OSWatcher/pywinupdate) (archived) — standalone WinRM/Ansible Windows Update CLI; independent from the OS-agnostic update orchestration in `osw_builder/updates/`, but scratches a similar itch
 
 ## License
 

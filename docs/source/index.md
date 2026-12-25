@@ -1,6 +1,6 @@
 # osw-builder
 
-**osw-builder** turns an OS installer ISO into a queryable graph snapshot. It builds a VM image with Packer, captures the resulting filesystem and registry into a Neo4j graph as content-addressed Merkle trees, and — optionally — installs OS updates one by one, capturing the state after each. The whole pipeline runs unattended.
+**osw-builder** turns an OS installer ISO into a queryable graph snapshot. It builds a VM image with Packer, captures the resulting filesystem into a Neo4j graph as content-addressed Merkle trees, and — optionally — installs OS updates one by one, capturing the state after each. The whole pipeline runs unattended. The Windows registry is extracted afterwards from the captured commits, by the separate [plugins workflow](https://github.com/OSWatcher/osw-builder/blob/master/.github/workflows/plugins.yml).
 
 It feeds a queryable graph of operating system evolution covering Windows 95 → 11 and Ubuntu 6.10 → 25.04. Because every snapshot lives in the same graph, you can ask questions an ordinary disk image never answers — *which files changed between two Windows builds, which registry keys a given update touched, on which OS versions a symbol first appeared.*
 

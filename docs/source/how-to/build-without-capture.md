@@ -8,7 +8,7 @@ Sometimes you want the VM image but not the Neo4j capture — for example when t
 osw-builder capture_os ubuntu-22.04 --skip-neogit
 ```
 
-This runs the build and registers the Vagrant box, but performs no neogit operations. You do not need `~/.secrets.toml` or a running Neo4j/MinIO for this.
+This runs the build and registers the Vagrant box, but performs no neogit operations. You do not need Neo4j credentials or a running Neo4j/MinIO for this.
 
 ## Combine with other flags
 

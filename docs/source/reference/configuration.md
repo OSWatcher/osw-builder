@@ -1,16 +1,35 @@
 # Configuration reference
 
-osw-builder is configured through YAML settings, loaded by [Dynaconf](https://www.dynaconf.com/). Secrets (Neo4j/MinIO credentials) are kept separately.
+osw-builder is configured through YAML settings, loaded by [Dynaconf](https://www.dynaconf.com/). Neo4j and MinIO credentials are set separately, through neogit's environment variables.
 
 ## Files
 
 `osw_builder/default_settings.yaml`
 : The shipped image catalogue and global defaults. Tracked in git. Windows images have `source: null` by design; set it here before building.
 
-`~/.secrets.toml`
-: neogit credentials (Neo4j, MinIO). Read by neogit, not committed.
+## Environment variables
 
-Environment variables prefixed with `OSW_BUILDER_` also override settings (Dynaconf convention).
+Variables prefixed with `OSW_BUILDER_` override the settings above (Dynaconf convention).
+
+Variables prefixed with `NEOGIT_` configure neogit, which writes to Neo4j and object storage:
+
+```{list-table}
+:header-rows: 1
+:widths: 60 40
+
+* - Variable
+  - Default
+* - `NEOGIT_NEO4J__PROTO`, `NEOGIT_NEO4J__HOST`, `NEOGIT_NEO4J__PORT`
+  - `bolt`, `localhost`, `7687`
+* - `NEOGIT_NEO4J__USER`, `NEOGIT_NEO4J__PASSWORD`
+  - none
+* - `NEOGIT_OBJECT__PROVIDER`
+  - `local` (set `minio` for MinIO)
+* - `NEOGIT_OBJECT__KEY`
+  - user data directory for `local`; access key for `minio`
+* - `NEOGIT_OBJECT__SECRET_KEY`, `NEOGIT_OBJECT__HOST`, `NEOGIT_OBJECT__PORT`, `NEOGIT_OBJECT__SECURE`
+  - none
+```
 
 ## Top-level keys
 

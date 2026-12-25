@@ -56,7 +56,7 @@ variables override top-level keys. Schema: [configuration.md](docs/source/refere
 
 ## Neo4j and object storage
 
-These variables belong to `neogit`. It does not read the `~/.secrets.toml` that the docs mention.
+These variables belong to `neogit`.
 
 | Variable | Default |
 |---|---|

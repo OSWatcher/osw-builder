@@ -39,13 +39,11 @@ For a full OSWatcher stack with MinIO object storage, an API, and a frontend, us
 
 ## Step 3 — Tell neogit where Neo4j is
 
-Create `~/.secrets.toml` so osw-builder can authenticate against Neo4j. Because neogit uses local object storage by default, the MinIO keys are optional here:
+Set the Neo4j credentials in the shell where you will run osw-builder. neogit already defaults to `bolt://localhost:7687` and to local object storage, so nothing else is needed here:
 
-```toml
-[default]
-NEO4J_URI = "bolt://localhost:7687"
-NEO4J_USER = "neo4j"
-NEO4J_PASSWORD = "your-password"
+```bash
+export NEOGIT_NEO4J__USER=neo4j
+export NEOGIT_NEO4J__PASSWORD=your-password
 ```
 
 ## Step 4 — Check the ISO source
