@@ -210,7 +210,12 @@ def capture_os(os_name, args):
             )
 
         # should we capture IDLE state ?
-        if config.runtime_config.idle:
+        idle = config.runtime_config.idle
+        if idle and snap_list and not any(snap.Tag == IDLE_SNAPSHOT.to_raw_tag() for snap in snap_list):
+            # the IDLE state comes before the updates: too late to create it
+            logging.warning("No IDLE snapshot, but later ones exist: skipping IDLE")
+            idle = False
+        if idle:
             if not snap_list:
                 logging.info("No IDLE snapshot found. Creating one...")
                 with vagrant.up_down_ctxt(vagrant_dir, no_destroy=True):
