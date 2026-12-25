@@ -5,8 +5,15 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from ..settings import BuildConfig
 from .autounattend import WindowsAutounattend
-from .build import build_docker_config, build_packer_cmdline, docker_packer_runner
+from .build import (
+    build_docker_config,
+    build_packer_cmdline,
+    docker_packer_runner,
+    run_packer_with_inheritance,
+    validate_source_and_compute_sha1,
+)
 from .utils import compute_sha1sum
 
 
@@ -263,3 +270,26 @@ def test_autounattend_xml_parsability_with_windowsautounattend():
 
     if errors:
         pytest.fail("XML parsing errors found:\n" + "\n".join(errors))
+
+
+@pytest.mark.parametrize("prefix", ["", "file://"])
+def test_local_iso_is_hashed_and_mounted(tmp_path, prefix):
+    iso = tmp_path / "win 10.iso"
+    iso.write_bytes(b"This is a test file.")
+    source = prefix + (iso.as_uri().removeprefix("file://") if prefix else str(iso))
+    sha1 = validate_source_and_compute_sha1({"source": source, "checksum": "sha1:other"})
+    assert sha1 == "26d82f1931cbdbd83c2a6871b2cecd5cbcc8c26b"
+
+    response_file = MagicMock(docker_path=None)
+    with (
+        patch("osw_builder.image_builder.build.build_docker_config") as docker_config,
+        patch("osw_builder.image_builder.build.docker_packer_runner"),
+        patch("osw_builder.image_builder.build.get_packer_home_cache", return_value=tmp_path),
+        patch("osw_builder.image_builder.build.ensure_cleanup_output"),
+        patch("os.listdir", return_value=["windows.box"]),
+    ):
+        run_packer_with_inheritance(BuildConfig(template="windows.pkr.hcl"), response_file, source, sha1, [], False)
+
+    volumes, cmdline, _network = docker_config.call_args.args
+    assert volumes[str(iso)] == {"bind": "/iso/win 10.iso", "mode": "ro"}
+    assert "iso_url=/iso/win 10.iso" in cmdline

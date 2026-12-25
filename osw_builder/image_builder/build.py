@@ -8,7 +8,7 @@ from importlib.resources import as_file, files
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Generator, Optional
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 import docker
 import hcl2
@@ -34,14 +34,21 @@ PACKER_DOCKER_AUTOUNATTEND_PATH_XP = "/packer/WINNT.SIF"
 PACKER_TEMPLATES_IMAGE = "ghcr.io/oswatcher/packer-templates:latest"
 
 
+def get_local_iso(source: str) -> Optional[Path]:
+    """Return the path of a local source (plain path or file:// URL), None for a remote one"""
+    parse_res = urlparse(source)
+    if parse_res.scheme == "file":
+        return Path(unquote(parse_res.path))
+    return None if parse_res.scheme else Path(source).absolute()
+
+
 def validate_source_and_compute_sha1(config_entry: dict) -> str:
     """validate the source URL and compute the SHA1 digest if needed"""
     source_url = config_entry["source"]
     if source_url is None:
         raise RuntimeError("No source configured for this image — set source: in your config.yaml")
-    parse_res = urlparse(source_url)
-    if parse_res.scheme == "file":
-        source_path = Path(parse_res.path)
+    source_path = get_local_iso(source_url)
+    if source_path:
         if not source_path.exists():
             raise FileNotFoundError("source file does not exist")
         logging.debug("Source: %s", source_url)
@@ -309,6 +316,11 @@ def run_packer_with_inheritance(
     with ensure_cleanup_output():
         packer_home_cache = get_packer_home_cache()
 
+        # Packer runs in a container: a local ISO must be mounted there
+        local_iso = get_local_iso(iso_url)
+        if local_iso:
+            iso_url = f"/iso/{local_iso.name}"
+
         # Build Packer command using BuildConfig with real values
         cmdline = build_config.to_packer_cmdline(iso_url=iso_url, checksum=checksum, packer_args=packer_args)
 
@@ -316,6 +328,8 @@ def run_packer_with_inheritance(
         volumes = build_config.to_docker_volumes(
             response_file=response_file, packer_home_cache=packer_home_cache, packer_templates_dir=PACKER_TEMPLATES_DIR
         )
+        if local_iso:
+            volumes[str(local_iso)] = {"bind": iso_url, "mode": "ro"}
 
         docker_config = build_docker_config(volumes, cmdline, network)
 
