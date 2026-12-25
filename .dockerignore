@@ -3,6 +3,7 @@
 
 # include
 !osw_builder/
+!tests/
 !vendor/
 !pyproject.toml
 !poetry.lock
