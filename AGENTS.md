@@ -105,6 +105,3 @@ Tests are in `tests/` and next to the code (`test_*.py`). The `osw-capture-tool`
 | `ci.yml` | `fmt-check`, `lint`, `typecheck`, and unit tests in Docker |
 | `deploy.yml` | Pushes `ghcr.io/oswatcher/builder:latest` from `master`. The Compose stack does not use it |
 | `docs.yml` | Publishes the Sphinx site |
-
-`branch.yml`'s `only` input matches images listed as plain strings in `branches:`. For an image with its
-own `build_config` or `runtime_config`, it selects nothing.
