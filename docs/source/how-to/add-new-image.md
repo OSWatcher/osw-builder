@@ -11,7 +11,7 @@ Under the top-level `images:` list, add an entry with a YAML anchor so it can be
 ```yaml
   - name: &ubuntu_25_10 "ubuntu-25.10"
     description: "Ubuntu 25.10 (Questing Quokka)"
-    source: null  # provide your own ISO path in config.yaml
+    source: null  # set to an ISO path or URL
     checksum: "sha256:..."
     release_date: "2025-10"
 ```

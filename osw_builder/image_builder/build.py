@@ -46,7 +46,7 @@ def validate_source_and_compute_sha1(config_entry: dict) -> str:
     """validate the source URL and compute the SHA1 digest if needed"""
     source_url = config_entry["source"]
     if source_url is None:
-        raise RuntimeError("No source configured for this image — set source: in your config.yaml")
+        raise RuntimeError("No source configured for this image — set source: in default_settings.yaml")
     source_path = get_local_iso(source_url)
     if source_path:
         if not source_path.exists():

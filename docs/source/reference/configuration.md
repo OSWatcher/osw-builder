@@ -5,10 +5,7 @@ osw-builder is configured through YAML settings, loaded by [Dynaconf](https://ww
 ## Files
 
 `osw_builder/default_settings.yaml`
-: The shipped image catalogue and global defaults. Tracked in git. ISO `source:` fields are `null` by design.
-
-`config.yaml`
-: Your local overrides, not committed. Any key here overrides the matching key in the defaults.
+: The shipped image catalogue and global defaults. Tracked in git. Windows images have `source: null` by design; set it here before building.
 
 `~/.secrets.toml`
 : neogit credentials (Neo4j, MinIO). Read by neogit, not committed.
@@ -52,7 +49,7 @@ Each item under `images:` describes one OS:
 ```yaml
 - name: &win10_22h2 "win10-22h2-19045.2006"
   description: "Windows 10 22H2 (March 2022 Update, 19045)"
-  source: null            # ISO path/URL — provide in config.yaml
+  source: null            # ISO path/URL — set it before building
   checksum: "sha1:..."    # verification reference, kept even when source is null
   release_date: "2022-10" # YYYY-MM, used to date the build commit in Neo4j
 ```

@@ -48,8 +48,7 @@ installed here as `poetry run runner`. Run them on each commit in this order: `f
 `osw_builder/settings.py` loads `osw_builder/default_settings.yaml` with Dynaconf. `OSW_BUILDER_*`
 variables override top-level keys. Schema: [configuration.md](docs/source/reference/configuration.md).
 
-- **ISO:** set `source:` (path or URL) on the image in `osw_builder/default_settings.yaml`. The
-  `config.yaml` that the docs mention is not loaded by any code.
+- **ISO:** set `source:` (path or URL) on the image in `osw_builder/default_settings.yaml`.
 - **Skipping capture:** use `--skip-neogit`. The flag overwrites the `skip_neogit` setting on every run.
 - An image must be listed in exactly one entry of `branches:`. Order matters: each image inherits the
   build settings of those above it, see

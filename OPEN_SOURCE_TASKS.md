@@ -65,7 +65,7 @@ Le README actuel est vide (4 lignes). Écrire une vraie documentation :
 
 - README complet : ce que fait le projet, prérequis, architecture globale
 - Documenter les variables d'env nécessaires (`GHCR_TOKEN`, etc.)
-- Documenter les fichiers de configuration (`config.yaml`, `default_settings.yaml`)
+- Documenter le fichier de configuration (`default_settings.yaml`)
 - Documenter les modules : `image_builder`, `capture`, `updates`, `services`
 - Documenter le flux complet : build image → capture → push neo4j
 
@@ -78,7 +78,6 @@ Rendre le projet accessible à quelqu'un qui découvre :
 - Tutorial "getting started" : builder une image Ubuntu minimale de zéro
 - Documenter les dépendances système : libguestfs, qemu, vagrant, packer, docker
 - Clarifier ce qui est nécessaire côté infra (Neo4j, MinIO) vs optionnel
-- Exemples de `config.yaml` pour les cas d'usage courants
 - Potentiellement un docker-compose de dev minimal pour lancer sans toute l'infra OSWatcher
 
 ---

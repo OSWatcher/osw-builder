@@ -1,18 +1,13 @@
 # Provide ISO sources
 
-The image catalogue ships with every `source:` field set to `null`. You supply your own ISOs, either by editing a local `config.yaml` (recommended) or by pointing `source:` at a path or URL.
+Ubuntu images ship with an ISO URL. Windows images ship with `source: null`: you supply your own ISOs.
 
-## Override an image in `config.yaml`
+## Set `source:` in the catalogue
 
-Create `config.yaml` in the project root. Only the fields you set are overridden; everything else is inherited from `default_settings.yaml`:
+Edit the image's entry in `osw_builder/default_settings.yaml`, leaving its other fields as they are:
 
 ```yaml
-images:
-  - name: win10-22h2-19045.2006
     source: /data/isos/Win10_22H2_English_x64.iso
-
-  - name: ubuntu-22.04
-    source: https://releases.ubuntu.com/jammy/ubuntu-22.04.4-live-server-amd64.iso
 ```
 
 A `source:` can be:
@@ -22,7 +17,7 @@ A `source:` can be:
 
 ## Verify against the shipped checksum
 
-Each catalogue entry keeps a `checksum:` field even though `source:` is null. This lets you confirm the ISO you obtained matches the build the catalogue was tuned against:
+Each catalogue entry keeps a `checksum:` field even when `source:` is null. This lets you confirm the ISO you obtained matches the build the catalogue was tuned against:
 
 ```bash
 sha1sum /data/isos/Win10_22H2_English_x64.iso
