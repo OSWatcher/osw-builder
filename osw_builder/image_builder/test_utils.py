@@ -63,6 +63,8 @@ def test_build_docker_config():
     assert result["network_disabled"] is False  # network=True means network_disabled=False
     assert result["detach"] is True
     assert "/dev/kvm" in result["devices"]
+    # the VNC console has no password: never expose it beyond this host
+    assert result["ports"] == {"5900/tcp": ("127.0.0.1", 5900)}
 
 
 def test_build_docker_config_no_network():

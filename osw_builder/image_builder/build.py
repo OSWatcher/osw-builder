@@ -132,7 +132,7 @@ def build_docker_config(volumes: dict, cmdline: list[str], network: bool) -> dic
         "remove": True,
         "volumes": volumes,
         "devices": ["/dev/kvm"],
-        "ports": {"5900/tcp": 5900},
+        "ports": {"5900/tcp": ("127.0.0.1", 5900)},
         "user": f"{os.getuid()}:{os.getgid()}",
         "group_add": [sudo_group_id, kvm_group_id],
         "network_disabled": not network,
