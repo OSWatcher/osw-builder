@@ -6,7 +6,7 @@ import logging
 from datetime import datetime
 from functools import wraps
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional, Sequence
+from typing import Dict, Iterable, Iterator, List, Optional, Sequence
 
 from neo4j import GraphDatabase, Transaction
 from neomodel import db
@@ -25,10 +25,14 @@ from neogit.resource import (
     FILESYSTEM,
     Checked,
     Extractor,
+    Item,
+    Manifest,
     Report,
     extract_tree,
     fsck,
     installed_manifests,
+    persist,
+    recorded_version,
     register,
     stored_manifests,
 )
@@ -236,6 +240,18 @@ class Neogit:
         return extract_tree(
             self._graph_driver, self.download_object_as_stream, tree_hash, extractors, force, retry_unavailable
         )
+
+    def attach(self, commit_hash: str, manifest: Manifest, items: Iterable[Item]):
+        """Store a resource that describes the whole filesystem of a commit, on its root Tree
+
+        The items are not read if that Tree already has this version of the manifest.
+        """
+        # shortcut: two commits with the same files share their Tree, so facts that are not in its hash (file modes) are
+        # the ones of the first commit. Attach to the Commit if that difference ever matters
+        tree_hash = self._resolve_tree_hash(commit_hash)
+        register(self._graph_driver, manifest)
+        if recorded_version(self._graph_driver, manifest, "Tree", tree_hash) != manifest.version:
+            persist(self._graph_driver, manifest, "Tree", tree_hash, items)
 
     def fsck(self, kind: Optional[str] = None, limit: Optional[int] = None) -> Iterator[Checked]:
         """Recompute the hash of the containers from the graph. See neogit.resource.fsck"""

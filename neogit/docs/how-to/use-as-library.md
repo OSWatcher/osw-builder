@@ -91,6 +91,12 @@ neogit hashes the items, stores them, and records the version on each blob, so a
 my-package = "my_package.manifests:MANIFESTS"   # an iterable of Manifest
 ```
 
+A resource that describes the whole filesystem, not one file, is attached to the root `Tree` of the commit. Its entry point starts at `Tree`, and you give the items yourself:
+
+```python
+git.attach(commit_hash, MANIFEST, items)   # does nothing if this Tree already has this version
+```
+
 ## Reuse the test fixtures
 
 If your library uses neogit, you can reuse its pytest fixtures:

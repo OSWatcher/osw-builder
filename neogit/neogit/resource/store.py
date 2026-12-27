@@ -5,7 +5,7 @@
 
 from collections import defaultdict
 from itertools import islice
-from typing import DefaultDict, Dict, Iterable, Iterator, List, Mapping, NamedTuple, Tuple, Union
+from typing import DefaultDict, Dict, Iterable, Iterator, List, Mapping, NamedTuple, Optional, Tuple, Union
 
 from attrs import define, field
 from neo4j import Driver, ManagedTransaction
@@ -167,6 +167,17 @@ def persist(driver: Driver, manifest: Manifest, source_kind: str, source_hash: s
                 links.clear()
         session.execute_write(_write_batch, nodes, links)
         session.execute_write(_finish, manifest, source_kind, source_hash, entries)
+
+
+def recorded_version(driver: Driver, manifest: Manifest, source_kind: str, source_hash: str) -> Optional[int]:
+    """The run record of a source node, None if there is none"""
+    with driver.session() as session:
+        record = session.run(
+            f"MATCH (source:{source_kind} {{hash: $hash}}) RETURN source[$record]",
+            hash=source_hash,
+            record=manifest.run_record,
+        ).single()
+        return None if record is None else record[0]
 
 
 def record_unavailable(driver: Driver, manifest: Manifest, source_kind: str, source_hash: str):

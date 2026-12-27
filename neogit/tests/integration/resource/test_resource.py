@@ -267,3 +267,21 @@ def test_fsck_uses_the_hashers_of_the_installed_packages(neogit, monkeypatch):
     assert [r.expected for r in neogit.fsck(kind="IniSection")] == [None, None]
     monkeypatch.setattr("neogit.service.neogit.installed_manifests", lambda: [manifest])
     assert {(r.hash, r.expected) for r in neogit.fsck(kind="IniSection")} == {("va1b1", "va1b1"), ("x", "y")}
+
+
+def test_attach_stores_a_resource_of_the_root_tree_once(neogit, tmp_path):
+    manifest = Manifest(
+        "owners", 1, {"Owner": {"uid": Prop("int")}}, (Edge("Tree", "HAS_OWNER", "Owner", "table", "Owners"),)
+    )
+    neogit.init()
+    (tmp_path / "file").touch()
+    first, second = neogit.commit("first", tmp_path), neogit.commit("second", tmp_path)
+    neogit.attach(first, manifest, [Item("Owner", "/file", {"uid": 1})])
+    # the same files: same Tree
+    neogit.attach(second, manifest, iter(lambda: pytest.fail("the items are read"), None))
+    found = "MATCH (:Commit)-[:OWNS_FILESYSTEM]->(t:Tree)-[r:HAS_OWNER]->(o:Owner) RETURN DISTINCT r.name, o.uid"
+    assert query(neogit, found) == [("/file", 1)]
+    # a new version replaces them
+    neogit.attach(second, evolve(manifest, version=2), [Item("Owner", "/file", {"uid": 2})])
+    assert query(neogit, found) == [("/file", 2)]
+    assert mismatches(neogit) == []
