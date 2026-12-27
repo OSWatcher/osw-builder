@@ -37,16 +37,17 @@ def test_rerun_without_idle_snapshot_captures_the_updates():
             prepare_vagrantfile=_vagrant_dir,
             pool_refresh=lambda **_kwargs: None,
             status=lambda _dir: ("vm", MachineStateEnum.SHUTOFF),
-            get_qcow_path=lambda *_args, **_kwargs: Path("/unused"),
+            get_qcow_path=lambda *_args, **_kwargs: Path("/vm.qcow2"),
             snapshot_list=lambda *_args: [QEMUSnapshot(i, tag) for i, tag in enumerate(tags)],
             snapshot_restore=restore,
         ),
         patch.multiple(
             cli,
-            capture_neogit=lambda _qcow, name, **_kwargs: commits.append(name),
+            capture_neogit=lambda source, name, **_kwargs: commits.append((source, name)),
+            disk=lambda path: path,
             create_branch=lambda *_args: None,
         ),
     ):
         cli.capture_os("win10-ts1-1507", args)
 
-    assert commits == ["win10-ts1-1507", "KB-1"]
+    assert commits == [(Path("/vm.qcow2"), "win10-ts1-1507"), (Path("/vm.qcow2"), "KB-1")]

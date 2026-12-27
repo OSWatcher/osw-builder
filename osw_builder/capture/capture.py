@@ -1,17 +1,16 @@
 import logging
 from datetime import datetime
-from pathlib import Path
 from typing import Optional
 
 from neogit.service import Neogit
 
 from ..settings import settings
-from .guest_filesystem import LibguestFSMnt
+from .source import Source
 
 
 def capture_neogit(
-    qcow_path: Path,
-    vm_name: str,
+    source: Source,
+    name: str,
     branch_name: Optional[str] = None,
     unique: bool = False,
     debug: bool = False,
@@ -19,11 +18,11 @@ def capture_neogit(
     before: Optional[str] = None,
     date: Optional[datetime] = None,
 ) -> Optional[str]:
-    """Capture a VM filesystem state to Neogit.
+    """Commit the directory yielded by a source to Neogit.
 
     Args:
-        qcow_path: Path to the QCOW2 image file
-        vm_name: Name of the VM (used as commit name)
+        source: The source, only opened if there is something to commit
+        name: Commit name
         branch_name: Optional branch name for the commit
         unique: If True, prevent duplicate commits with same name
         debug: Enable debug logging
@@ -36,18 +35,16 @@ def capture_neogit(
         Commit hash if successful, None if skipped
     """
     if settings.skip_neogit:
-        logging.info("Skipping Neogit capture on %s (skip_neogit flag is enabled)", vm_name)
+        logging.info("Skipping Neogit capture on %s (skip_neogit flag is enabled)", name)
         return None
 
-    with LibguestFSMnt(qcow_path, local=True, readonly=True) as local_mnt:
-        logging.debug("Local mountpoint: %s", local_mnt)
+    with source as root:
+        logging.debug("Source directory: %s", root)
         # ensure init
         neo = Neogit(debug=debug)
         neo.init()
-        logging.info("Running Neogit capture on %s", vm_name)
-        return neo.commit(
-            vm_name, Path(local_mnt), branch_name=branch_name, unique=unique, desc=desc, before=before, date=date
-        )
+        logging.info("Running Neogit capture on %s", name)
+        return neo.commit(name, root, branch_name=branch_name, unique=unique, desc=desc, before=before, date=date)
 
 
 def create_branch(branch_name: str, commit_hash: str):

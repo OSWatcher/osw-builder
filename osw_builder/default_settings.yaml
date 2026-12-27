@@ -463,7 +463,27 @@ images:
     checksum: "sha256:8b44046211118639c673335a80359f4b3f0d9e52c33fe61c59072b1b61bdecc5"
     release_date: "2025-04"
 
+  # Debian cloud images, first build of each release. `kind` makes them captured as they are: no build, no VM
+  # Dated builds and their SHA512SUMS: https://cloud.debian.org/images/cloud/
+  - name: &debian_11 "debian-11"
+    description: "Debian 11 (Bullseye)"
+    kind: disk
+    source: "https://cloud.debian.org/images/cloud/bullseye/20210814-734/debian-11-genericcloud-amd64-20210814-734.qcow2"
+    checksum: "sha512:07c56a879bb0d795223ecf9ec5a05e06b7187df42acd817f6a548b986c590620f0906a8dd11724fb36fd2f4cf845fec4fe75a140f0c890e065d02364a3fa89e6"
+    release_date: "2021-08"
+
+  - name: &debian_12 "debian-12"
+    description: "Debian 12 (Bookworm)"
+    kind: disk
+    source: "https://cloud.debian.org/images/cloud/bookworm/20230612-1409/debian-12-genericcloud-amd64-20230612-1409.qcow2"
+    checksum: "sha512:ef30b557dc765a8e29ce770b57b74fce9e9bbb96bc397cb1b53e142164958fb516e95206bad869dee95a372ec4ad717cb0d03b202a3ce8a7596fa58f21837301"
+    release_date: "2023-06"
+
 branches:
+  debian:
+    - *debian_11
+    - *debian_12
+
   windows:
     # Box images (pre-built, no build_config needed)
     - name: *win95

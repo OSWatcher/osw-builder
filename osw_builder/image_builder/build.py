@@ -8,14 +8,13 @@ from importlib.resources import as_file, files
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Generator, Optional
-from urllib.parse import unquote, urlparse
 
 import docker
 import hcl2
 
 import osw_builder as root_package
 
-from ..settings import BuildConfig
+from ..settings import BuildConfig, get_local_source
 from .response_files import ResponseFile
 from .utils import compute_sha1sum
 
@@ -34,20 +33,12 @@ PACKER_DOCKER_AUTOUNATTEND_PATH_XP = "/packer/WINNT.SIF"
 PACKER_TEMPLATES_IMAGE = "ghcr.io/oswatcher/packer-templates:latest"
 
 
-def get_local_iso(source: str) -> Optional[Path]:
-    """Return the path of a local source (plain path or file:// URL), None for a remote one"""
-    parse_res = urlparse(source)
-    if parse_res.scheme == "file":
-        return Path(unquote(parse_res.path))
-    return None if parse_res.scheme else Path(source).absolute()
-
-
 def validate_source_and_compute_sha1(config_entry: dict) -> str:
     """validate the source URL and compute the SHA1 digest if needed"""
     source_url = config_entry["source"]
     if source_url is None:
         raise RuntimeError("No source configured for this image — set source: in default_settings.yaml")
-    source_path = get_local_iso(source_url)
+    source_path = get_local_source(source_url)
     if source_path:
         if not source_path.exists():
             raise FileNotFoundError("source file does not exist")
@@ -317,7 +308,7 @@ def run_packer_with_inheritance(
         packer_home_cache = get_packer_home_cache()
 
         # Packer runs in a container: a local ISO must be mounted there
-        local_iso = get_local_iso(iso_url)
+        local_iso = get_local_source(iso_url)
         if local_iso:
             iso_url = f"/iso/{local_iso.name}"
 

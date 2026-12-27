@@ -1,10 +1,13 @@
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from urllib.parse import unquote, urlparse
 
-from attrs import define
+from attrs import define, field, validators
 from dynaconf import Dynaconf
 
 CUR_DIR = Path(__file__).parent
+CHECKSUM = re.compile(r"sha1:[0-9a-f]{40}|sha256:[0-9a-f]{64}|sha512:[0-9a-f]{128}")
 
 settings = Dynaconf(
     envvar_prefix="OSW_BUILDER",
@@ -16,6 +19,35 @@ settings = Dynaconf(
         str(CUR_DIR / "default_settings.yaml"),
     ],
 )
+
+
+def get_local_source(source: str) -> Optional[Path]:
+    """Return the path of a local source (plain path or file:// URL), None for a remote one"""
+    parse_res = urlparse(source)
+    if parse_res.scheme == "file":
+        return Path(unquote(parse_res.path))
+    return None if parse_res.scheme else Path(source).absolute()
+
+
+@define
+class ImageSource:
+    """An image that is captured as it is: nothing to build, and never booted."""
+
+    # disk: a disk image. rootfs: the tarball or the directory of a root filesystem
+    kind: str = field(validator=validators.in_(("disk", "rootfs")))
+    source: str = field(validator=validators.instance_of(str))
+    checksum: Optional[str] = field(default=None, validator=validators.optional(validators.matches_re(CHECKSUM)))
+
+    def __attrs_post_init__(self):
+        if self.checksum is None and get_local_source(self.source) is None:
+            raise ValueError(f"A source URL needs a checksum: {self.source}")
+
+
+def get_image_source(entry: Dict[str, Any]) -> Optional[ImageSource]:
+    """Return the source declared by a catalogue entry, None for an image that is built and run as a VM."""
+    if "kind" not in entry:
+        return None
+    return ImageSource(entry["kind"], entry["source"], entry.get("checksum"))
 
 
 @define

@@ -34,9 +34,9 @@ import attrs
 from docopt import docopt
 
 from osw_builder import vagrant
-from osw_builder.capture import capture_neogit, create_branch
+from osw_builder.capture import capture_neogit, create_branch, disk, open_image
 from osw_builder.image_builder.build import build_image_with_inheritance
-from osw_builder.settings import resolve_image_config, settings
+from osw_builder.settings import get_image_source, resolve_image_config, settings
 from osw_builder.updates.core import OSType, detect_os_type
 from osw_builder.updates.orchestrator import install_update, search_updates
 
@@ -106,6 +106,27 @@ def capture_os(os_name, args):
     # Get runtime configuration
     config = resolve_image_config(os_name)
     logging.debug("Resolved config for %s:\n%s", os_name, pformat(attrs.asdict(config), width=80, depth=2))
+
+    def capture_build(source):
+        """Commit the system as installed, and start the branch named after the OS"""
+        commit = capture_neogit(
+            source,
+            os_name,
+            branch_name=neogit_branch,
+            unique=True,
+            desc=description,
+            before=before,
+            date=release_date,
+        )
+        with suppress(ValueError):
+            create_branch(os_name, commit)
+
+    image_source = get_image_source(entry)
+    if image_source:
+        # IDLE and updates are states of a VM that has booted: this image has none
+        logging.info("%s is a %s image, never booted: no IDLE and no update commits", os_name, image_source.kind)
+        capture_build(open_image(image_source))
+        return
 
     # Apply CLI overrides to config with conditional logic
     # Rule: CLI cannot override if config explicitly disables (False)
@@ -190,24 +211,9 @@ def capture_os(os_name, args):
         # process build snapshot
         vagrant.snapshot_restore(vagrant_dir, BUILD_SNAPSHOT.to_raw_tag())
         # use description from default_settings.yaml just for build snapshot
-        build_commit = capture_neogit(
-            qcow_path,
-            box_name,
-            branch_name=neogit_branch,
-            unique=True,
-            desc=description,
-            before=before,
-            date=release_date,
-        )
+        capture_build(disk(qcow_path))
         snap_list.pop(0)  # remove build snapshot from the list
-
-        # ensure create OS branch
         branch_name = box_name
-        with suppress(ValueError):
-            create_branch(
-                branch_name,
-                build_commit,
-            )
 
         # should we capture IDLE state ?
         idle = config.runtime_config.idle
@@ -226,7 +232,7 @@ def capture_os(os_name, args):
 
             vagrant.snapshot_restore(vagrant_dir, IDLE_SNAPSHOT.to_raw_tag())
             capture_neogit(
-                qcow_path,
+                disk(qcow_path),
                 IDLE_SNAPSHOT.name,
                 branch_name=branch_name,
                 unique=True,
@@ -237,7 +243,9 @@ def capture_os(os_name, args):
         for raw_snap in snap_list:
             vagrant.snapshot_restore(vagrant_dir, raw_snap.Tag)
             snap = Snapshot.from_raw_tag(raw_snap.Tag)
-            capture_neogit(qcow_path, snap.name, branch_name=branch_name, unique=True, desc=snap.description, date=None)
+            capture_neogit(
+                disk(qcow_path), snap.name, branch_name=branch_name, unique=True, desc=snap.description, date=None
+            )
 
         if not config.runtime_config.search_updates:
             return
@@ -317,7 +325,12 @@ def capture_os(os_name, args):
 
             # Capture git commit
             capture_neogit(
-                qcow_path, snapshot_name, branch_name=branch_name, unique=True, desc=update.description, date=None
+                disk(qcow_path),
+                snapshot_name,
+                branch_name=branch_name,
+                unique=True,
+                desc=update.description,
+                date=None,
             )
 
             # Update previous snapshot reference for next iteration
