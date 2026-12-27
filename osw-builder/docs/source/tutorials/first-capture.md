@@ -19,7 +19,7 @@ it in about a minute, without KVM, Docker or Vagrant, because it skips the build
 
 ```bash
 git clone --recurse-submodules https://github.com/OSWatcher/osw-builder.git
-cd osw-builder
+cd osw-builder/osw-builder
 poetry install
 ```
 
@@ -27,7 +27,7 @@ The `--recurse-submodules` flag matters: the Packer templates live in a git subm
 
 ## Step 2 — Start Neo4j
 
-osw-builder writes the captured filesystem into Neo4j (the graph) and the file contents into object storage. [neogit](https://github.com/OSWatcher/neogit) — the library that does the writing — defaults to **local filesystem** object storage, so for this tutorial you only need a Neo4j container. One `docker run` is enough:
+osw-builder writes the captured filesystem into Neo4j (the graph) and the file contents into object storage. [neogit](https://github.com/OSWatcher/osw-builder/tree/master/neogit) — the library that does the writing — defaults to **local filesystem** object storage, so for this tutorial you only need a Neo4j container. One `docker run` is enough:
 
 ```bash
 docker run --rm --name osw-neo4j \

@@ -6,7 +6,7 @@ image or a root filesystem needs no VM: it is committed directly.
 
 ## Commands
 
-Requires Python 3.11+, Poetry, the `neogit` and `oswatcher-plugins` repositories checked out next to this one, and the
+Requires Python 3.11+, Poetry, and the
 [system dependencies](docs/source/how-to/install-system-deps.md): `poetry install` compiles
 `libvirt-python` and `guestfs`, and fails without their headers.
 
@@ -42,8 +42,7 @@ Expect one to two hours, mostly unattended. `<os_name>` is a `name:` in
 - Logs: `packer-build.log` and `vagrant.log` in the current directory.
 
 Captures contain only files. Registry, symbols, syscalls and MIME types come from
-[`../oswatcher-plugins/AGENTS.md`](../oswatcher-plugins/AGENTS.md) (repo `OSWatcher/oswatcher-plugins`),
-installed here: run `poetry run runner extract <commit_hash>` on each commit.
+[`../oswatcher-plugins/AGENTS.md`](../oswatcher-plugins/AGENTS.md), installed here: run `poetry run runner extract <commit_hash>` on each commit.
 
 ## Settings
 
@@ -72,8 +71,8 @@ These variables belong to `neogit`.
 | `NEOGIT_OBJECT__CONTAINER_NAME` | `objects` |
 
 **By default, file contents go to local disk and never reach MinIO**, so the API cannot serve them. To
-capture into the local Compose stack ([`../oswatcher/AGENTS.md`](../oswatcher/AGENTS.md), repo
-`OSWatcher/oswatcher`), set:
+capture into the local Compose stack ([`AGENTS.md`](https://github.com/OSWatcher/oswatcher/blob/master/AGENTS.md) of the
+repo `OSWatcher/oswatcher`), set:
 
 ```bash
 export NEOGIT_OBJECT__PROVIDER=minio NEOGIT_OBJECT__HOST=127.0.0.1 NEOGIT_OBJECT__PORT=9000
@@ -94,15 +93,5 @@ read-only. The capture creates the `objects` bucket.
 | `osw_builder/capture/` | Capture sources (disk, root filesystem), offline mount with libguestfs, neogit commit |
 | `osw_builder/updates/` | Update search and install, Windows and Ubuntu |
 
-Tests are in `tests/` and next to the code (`test_*.py`).
-
-## Workflows (`.github/workflows/`)
-
-| File | Role |
-|---|---|
-| `branch.yml` | The only manual entry point: captures every image of a branch, newest first, then runs the extractors |
-| `capture_os.yml` | Reusable: one image, on a self-hosted runner |
-| `plugins.yml` | Reusable: `runner extract` on every commit of a branch |
-| `ci.yml` | `fmt-check`, `lint`, `typecheck`, and unit tests in Docker |
-| `deploy.yml` | Pushes `ghcr.io/oswatcher/builder:latest` from `master`. The Compose stack does not use it |
-| `docs.yml` | Publishes the Sphinx site |
+Tests are in `tests/` and next to the code (`test_*.py`). CI runs them in Docker. The workflows are listed in
+[`../AGENTS.md`](../AGENTS.md).

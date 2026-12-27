@@ -1,7 +1,7 @@
 # Data model
 
 The filesystem (`Branch`, `Commit`, `Tree`, `Blob`) is in the
-[data model of neogit](https://github.com/OSWatcher/neogit/blob/next/docs/reference/data-model.md). The extractors attach
+[data model of neogit](../../../neogit/docs/reference/data-model.md). The extractors attach
 their nodes to the `Blob` of a file.
 
 Every node has a unique `hash`, and every relationship a `name`. The same tables, as data, are the `Manifest` nodes of

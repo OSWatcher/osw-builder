@@ -1,11 +1,11 @@
 # oswatcher-plugins
 
 Extractors that run on the files of a captured commit (MIME types, registry, symbols, syscalls). neogit stores what
-they yield as graph nodes. Published on PyPI and used by `osw-builder`.
+they yield as graph nodes. Installed by path in `../osw-builder`, not published on PyPI.
 
 ## Commands
 
-Requires Python 3.11+, Poetry, and the `neogit` repository checked out next to this one.
+Requires Python 3.11+ and Poetry.
 
 | Command | Notes |
 |---|---|
@@ -38,7 +38,7 @@ Without a name, all of them run. `-f` extracts again what is already recorded. T
 ## Environment
 
 Database and storage settings come from `neogit`, through `NEOGIT_*` variables. The full list with
-defaults is in [`../osw-builder/AGENTS.md`](../osw-builder/AGENTS.md) (repo `OSWatcher/osw-builder`).
+defaults is in [`../osw-builder/AGENTS.md`](../osw-builder/AGENTS.md).
 
 The storage settings must be the ones used for the capture. By default neogit reads blobs from local
 disk, so a commit whose blobs are in MinIO needs:
@@ -48,8 +48,8 @@ export NEOGIT_OBJECT__PROVIDER=minio NEOGIT_OBJECT__HOST=127.0.0.1 NEOGIT_OBJECT
 export NEOGIT_OBJECT__SECURE=false NEOGIT_OBJECT__KEY=<user> NEOGIT_OBJECT__SECRET_KEY=<password>
 ```
 
-This repo's own Dynaconf prefix, `GPLUGINS`, currently has no settings. To run Neo4j and MinIO, see
-[`../oswatcher/AGENTS.md`](../oswatcher/AGENTS.md) (repo `OSWatcher/oswatcher`).
+This package's own Dynaconf prefix, `GPLUGINS`, currently has no settings. To run Neo4j and MinIO, see
+[`AGENTS.md`](https://github.com/OSWatcher/oswatcher/blob/master/AGENTS.md) in the repo `OSWatcher/oswatcher`.
 
 ## Code map
 
@@ -62,7 +62,7 @@ This repo's own Dynaconf prefix, `GPLUGINS`, currently has no settings. To run N
 | `plugins/migrate.py` | Migration of the graphs written before the manifests |
 | `tests/golden.py`, `tests/data/golden*` | Rows stored by version 0.14.2, that the extractors must still give |
 
-An extractor yields `Item` trees and never accesses the database: neogit (`neogit/resource/`) selects the files, hashes,
+An extractor yields `Item` trees and never accesses the database: neogit (`../neogit/neogit/resource/`) selects the files, hashes,
 stores and records. See [create-extractor.md](docs/how-to/create-extractor.md) and
 [data-model.md](docs/reference/data-model.md).
 

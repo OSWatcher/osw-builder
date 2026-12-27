@@ -39,5 +39,5 @@ html_title = "osw-builder"
 html_theme_options = {
     "source_repository": "https://github.com/OSWatcher/osw-builder",
     "source_branch": "master",
-    "source_directory": "docs/source/",
+    "source_directory": "osw-builder/docs/source/",
 }

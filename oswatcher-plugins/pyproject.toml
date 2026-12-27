@@ -5,8 +5,8 @@ description = "Analysis plugins for OSWatcher — extract and analyze OS artifac
 authors = ["Mathieu Tarral <mathieu.tarral@protonmail.com>"]
 license = "Apache-2.0"
 readme = "README.md"
-homepage = "https://github.com/OSWatcher/oswatcher-plugins"
-repository = "https://github.com/OSWatcher/oswatcher-plugins"
+homepage = "https://github.com/OSWatcher/osw-builder/tree/master/oswatcher-plugins"
+repository = "https://github.com/OSWatcher/osw-builder"
 classifiers = [
     "Programming Language :: Python :: 3",
     "License :: OSI Approved :: Apache Software License",

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Guidance for Claude Code (and other AI agents) working in this repository.
+Guidance for Claude Code (and other AI agents) working in this directory.
 Keep this file lean and operational — deep reference lives in the `docs/`
 MkDocs site and `README.md`. Update it when conventions or commands change.
 
@@ -64,6 +64,7 @@ poetry run poe docs_build       # strict build (must pass)
   Vendored fixtures under `tests/data/` are exempt — never relicense third-party code.
 - **Commits:** Conventional Commits — `feat:`, `fix:`, `docs:`, `chore:`, `refactor:`.
 - **Pull requests:** keep them small and single-purpose (one concern per PR).
+- **Release:** push a tag `neogit-vX.Y.Z` equal to the version in `pyproject.toml`; CI publishes it to PyPI.
 
 ## Repository map
 

@@ -13,13 +13,13 @@ It feeds a queryable graph of operating system evolution covering Windows 95 →
 
 1. Build a VM image from an ISO using Packer (runs inside Docker, no local Packer install needed)
 2. Register the image with Vagrant/libvirt
-3. Capture the filesystem into Neo4j via [neogit](https://github.com/OSWatcher/neogit) as content-addressed Merkle trees
+3. Capture the filesystem into Neo4j via [neogit](../neogit) as content-addressed Merkle trees
 4. Optionally search for and install OS updates, snapshotting and capturing after each one
 
 A release published as a cloud image skips steps 1, 2 and 4: it is downloaded, mounted offline and committed in about a minute.
 See [Add a new image](https://oswatcher.github.io/osw-builder/how-to/add-new-image.html).
 
-The Windows registry is extracted afterwards from the captured commits, by the separate [plugins workflow](.github/workflows/plugins.yml).
+The Windows registry is extracted afterwards from the captured commits, by the separate [plugins workflow](../.github/workflows/plugins.yml).
 
 ```
 ISO ─▶ image_builder ─▶ vagrant ─▶ capture ─▶ updates ─▶ Neo4j graph
@@ -45,7 +45,7 @@ ISO ─▶ image_builder ─▶ vagrant ─▶ capture ─▶ updates ─▶ Neo
 | Python 3.11+ | Runtime |
 | Poetry | Dependency management |
 
-**Infrastructure** (only needed for capture — see [neogit](https://github.com/OSWatcher/neogit) for setup)
+**Infrastructure** (only needed for capture — see [neogit](../neogit) for setup)
 
 - Neo4j 5.x — graph database where OS snapshots are stored
 - Object storage for file contents — neogit defaults to the **local filesystem**, so MinIO (or any S3-compatible store) is optional and only needed for a distributed/production setup like [oswatcher](https://github.com/OSWatcher/oswatcher)
@@ -64,11 +64,9 @@ ISO ─▶ image_builder ─▶ vagrant ─▶ capture ─▶ updates ─▶ Neo
 
 ```bash
 git clone --recurse-submodules https://github.com/OSWatcher/osw-builder.git
-cd osw-builder
+cd osw-builder/osw-builder
 poetry install
 ```
-
-On the `next` branch, `poetry install` also needs the [neogit](https://github.com/OSWatcher/neogit) and [oswatcher-plugins](https://github.com/OSWatcher/oswatcher-plugins) repositories, on their `next` branch, cloned next to this one.
 
 `--recurse-submodules` matters: the Packer templates live in a git submodule. If you forgot it, run `git submodule update --init`.
 
@@ -201,7 +199,7 @@ The full documentation is organised with the [Divio system](https://docs.divio.c
 
 ## Related projects
 
-- [neogit](https://github.com/OSWatcher/neogit) — the content-addressed Merkle-tree library that backs capture
+- [neogit](../neogit) — the content-addressed Merkle-tree library that backs capture
 - [packer-templates](https://github.com/OSWatcher/packer-templates) — the Packer build templates (a submodule of this repo)
 - [oswatcher](https://github.com/OSWatcher/oswatcher) — full production stack (Neo4j, MinIO, API, frontend)
 - [pywinupdate](https://github.com/OSWatcher/pywinupdate) (archived) — standalone WinRM/Ansible Windows Update CLI; independent from the OS-agnostic update orchestration in `osw_builder/updates/`, but scratches a similar itch

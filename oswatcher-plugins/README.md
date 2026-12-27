@@ -1,14 +1,16 @@
 # OSWatcher Plugins
 
-Extractors for [OSWatcher](https://github.com/OSWatcher): they read the files of captured operating systems (registry, PDB symbols, syscalls, MIME types), and [neogit](https://github.com/OSWatcher/neogit) stores the result as a queryable graph in Neo4j.
+Extractors for [OSWatcher](https://github.com/OSWatcher): they read the files of captured operating systems (registry, PDB symbols, syscalls, MIME types), and [neogit](../neogit) stores the result as a queryable graph in Neo4j.
 
 ## Installation
 
 ```bash
-pip install oswatcher-plugins
+git clone https://github.com/OSWatcher/osw-builder.git
+cd osw-builder/oswatcher-plugins
+poetry install
 ```
 
-On the `next` branch, use `poetry install`, with the [neogit](https://github.com/OSWatcher/neogit) repository on its `next` branch, cloned next to this one.
+[osw-builder](../osw-builder) installs them too: `poetry run runner` also works from its directory.
 
 ## Extractors
 

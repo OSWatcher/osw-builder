@@ -2,9 +2,9 @@
 
 [![PyPI](https://img.shields.io/pypi/v/neogit.svg)](https://pypi.org/project/neogit/)
 [![Python versions](https://img.shields.io/pypi/pyversions/neogit.svg)](https://pypi.org/project/neogit/)
-[![CI](https://github.com/OSWatcher/neogit/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/OSWatcher/neogit/actions/workflows/ci.yml)
-[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-blue.svg)](https://oswatcher.github.io/neogit/)
-[![License](https://img.shields.io/github/license/OSWatcher/neogit.svg)](LICENSE)
+[![CI](https://github.com/OSWatcher/osw-builder/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/OSWatcher/osw-builder/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-blue.svg)](https://oswatcher.github.io/osw-builder/neogit/)
+[![License](https://img.shields.io/github/license/OSWatcher/osw-builder.svg)](LICENSE)
 
 > A Git-like tool for filesystems, backed by a Neo4j graph and pluggable object storage.
 

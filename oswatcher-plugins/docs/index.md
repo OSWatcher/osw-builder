@@ -1,7 +1,7 @@
 # OSWatcher Plugins documentation
 
 OSWatcher Plugins extracts resources (MIME types, Windows registry, debug symbols, syscalls) from the files of
-[neogit](https://github.com/OSWatcher/neogit) commits, and neogit stores them in Neo4j.
+[neogit](../../neogit) commits, and neogit stores them in Neo4j.
 
 | I want to... | Go to |
 |--------------|-------|

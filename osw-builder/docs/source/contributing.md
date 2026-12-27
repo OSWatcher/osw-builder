@@ -6,11 +6,9 @@ This page covers the developer workflow for osw-builder itself. For using the to
 
 ```bash
 git clone --recurse-submodules https://github.com/OSWatcher/osw-builder.git
-cd osw-builder
+cd osw-builder/osw-builder
 poetry install
 ```
-
-On the `next` branch, `poetry install` also needs the [neogit](https://github.com/OSWatcher/neogit) and [oswatcher-plugins](https://github.com/OSWatcher/oswatcher-plugins) repositories, on their `next` branch, cloned next to this one.
 
 ## Code quality gate
 
@@ -52,4 +50,4 @@ Open `docs/build/index.html` in a browser. The documentation follows the [Divio 
 
 ## Documentation deployment
 
-The docs are built and published to GitHub Pages automatically on every push to `master` by the `.github/workflows/docs.yml` workflow.
+The docs are built and published to GitHub Pages automatically on every push to `master` by the `.github/workflows/docs.yml` workflow, together with those of neogit, under `/neogit/`.

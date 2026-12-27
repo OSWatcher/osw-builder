@@ -3,8 +3,8 @@
 ## Set up
 
 ```bash
-git clone https://github.com/OSWatcher/neogit.git
-cd neogit
+git clone https://github.com/OSWatcher/osw-builder.git
+cd osw-builder/neogit
 poetry install
 poetry run poe create_dbs
 ```
