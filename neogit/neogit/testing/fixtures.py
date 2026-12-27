@@ -19,6 +19,7 @@ from urllib.request import urlopen
 
 import attr
 import pytest
+from libcloud.common.types import LibcloudError
 from neo4j import BoltDriver, GraphDatabase
 from neomodel import db as neomodel_db
 from pytest import fixture
@@ -366,7 +367,8 @@ def ready_minio_db(minio_db):
         try:
             driver = LibcloudObjectStorage(config)
             list(driver.iterate_containers())
-        except (ConnectionError, ObjectStorageError):
+        except (ConnectionError, ObjectStorageError, LibcloudError):
+            # LibcloudError: the server answers, but is still starting
             driver = None
             time.sleep(0.1)
     return driver
