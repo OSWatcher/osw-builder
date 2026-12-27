@@ -4,6 +4,11 @@ In this tutorial you will take a single Ubuntu ISO and turn it into a queryable 
 
 This is a learning exercise. We deliberately pick a small, modern Ubuntu image because it builds without product keys and downloads quickly.
 
+```{tip}
+Only want a graph to explore? Do steps 1 to 3, then run `osw-builder capture_os debian-12`. It downloads a cloud image and commits
+it in about a minute, without KVM, Docker or Vagrant, because it skips the build this tutorial teaches.
+```
+
 ## What you will need
 
 - A Linux host with virtualisation enabled (KVM)

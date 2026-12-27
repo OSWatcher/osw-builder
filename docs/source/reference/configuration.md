@@ -58,7 +58,7 @@ Variables prefixed with `NEOGIT_` configure neogit, which writes to Neo4j and ob
 * - `images`
   - The image catalogue — a flat list of every OS definition.
 * - `branches`
-  - Groups images into inheritance chains (`windows`, `ubuntu-server`).
+  - Groups images into inheritance chains (`debian`, `windows`, `ubuntu-server`).
 ```
 
 ## Image entry
@@ -72,6 +72,24 @@ Each item under `images:` describes one OS:
   checksum: "sha1:..."    # verification reference, kept even when source is null
   release_date: "2022-10" # YYYY-MM, used to date the build commit in Neo4j
 ```
+
+An optional `kind` declares an image that is captured as it is. Without it, `source` is an installer ISO (or a `.box`), and the
+image is built and run as a VM.
+
+```{list-table}
+:header-rows: 1
+:widths: 15 85
+
+* - `kind`
+  - `source`
+* - `disk`
+  - Path or URL of a disk image (qcow2, raw). Every filesystem listed in the `/etc/fstab` of the system is captured.
+* - `rootfs`
+  - Path or URL of a root filesystem tarball, or path of a directory.
+```
+
+With a `kind`, `source` is required, a URL needs a `checksum`, and a local file is verified if it has one. `build_config` and
+`runtime_config` do not apply: nothing is built, and the image never boots.
 
 ## `build_config`
 
@@ -127,4 +145,4 @@ A `runtime_config` value of `false` is "sticky": once an image in a branch disab
 
 ## `branches`
 
-A branch is an ordered list that defines an inheritance chain. Entries are processed top to bottom; each one inherits the accumulated configuration of everything above it. An image must appear in exactly one branch. The two shipped branches are `windows` and `ubuntu-server`.
+A branch is an ordered list that defines an inheritance chain. Entries are processed top to bottom; each one inherits the accumulated configuration of everything above it. An image must appear in exactly one branch. The shipped branches are `debian`, `windows` and `ubuntu-server`.

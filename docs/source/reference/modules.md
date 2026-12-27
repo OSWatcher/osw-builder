@@ -16,9 +16,12 @@ Designed around pure functions plus context managers for testability:
 
 ## `capture`
 
-libguestfs-based capture into Neo4j via neogit. Reads the offline disk image (no booting required) and writes the filesystem as content-addressed Merkle trees.
+Capture into Neo4j via neogit, as content-addressed Merkle trees. A *source* is a context manager yielding a read-only directory; the commit does not know where that directory comes from.
 
-- `capture_neogit(qcow_path, name, ...)` — capture one snapshot as a neogit commit
+- `disk(path)` — source: the filesystems of a VM disk or of a disk image, mounted offline with libguestfs
+- `rootfs(path)` — source: a root filesystem, tarball or directory
+- `open_image(image)` — download and verify an image declared in the catalogue, and return its source
+- `capture_neogit(source, name, ...)` — commit a source
 - `create_branch(name, commit)` — create the neogit branch for an OS
 
 ## `updates`
@@ -41,6 +44,7 @@ Dynaconf-backed configuration loading and the inheritance resolver:
 
 - `settings` — the loaded configuration object
 - `resolve_image_config(os_name)` → `ResolvedConfig` — apply chronological inheritance
+- `get_image_source(entry)` → `ImageSource`, or `None` for an image built and run as a VM
 - `BuildConfig`, `RuntimeConfig`, `ResolvedConfig` — the strongly-typed resolved structures
 
 ## Entry point

@@ -53,9 +53,18 @@ osw-builder capture_os <os_name> [options] [--var <packer_args>...] [--before=<c
 
 The `--updates`, `--search-updates`, and `--idle` flags follow one rule: **the CLI cannot re-enable something the catalogue explicitly disabled.** If an image sets `search_updates: false` in its `runtime_config`, passing `--search-updates=true` has no effect. This protects images that are known not to support a given phase.
 
+### Images captured without a VM
+
+An image with a `kind` in the catalogue (see {doc}`configuration`) is downloaded, mounted offline and committed. It never boots, so
+only `--branch`, `--before`, `--skip-neogit` and `--debug` have an effect. With `--skip-neogit`, the image is only downloaded and
+verified.
+
 ### Examples
 
 ```bash
+# Cloud image: one commit, no VM
+osw-builder capture_os debian-12 --branch=debian
+
 # Full pipeline
 osw-builder capture_os win10-22h2-19045.2006
 

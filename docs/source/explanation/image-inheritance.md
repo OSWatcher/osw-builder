@@ -62,7 +62,7 @@ There is one extra rule that lives in the CLI rather than the resolver: a `runti
 
 ## Why "exactly one branch"
 
-An image must appear in exactly one branch. If it appeared in two, resolution would be ambiguous — which chain of ancestors applies? The resolver raises an error rather than guess. In practice the two branches (`windows`, `ubuntu-server`) are cleanly separated by OS family, so this is never a real constraint, only a guardrail.
+An image must appear in exactly one branch. If it appeared in two, resolution would be ambiguous — which chain of ancestors applies? The resolver raises an error rather than guess. In practice the branches (`debian`, `windows`, `ubuntu-server`) are cleanly separated by OS family, so this is never a real constraint, only a guardrail.
 
 ## The payoff
 

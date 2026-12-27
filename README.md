@@ -7,7 +7,7 @@
 
 > Turn an OS ISO into a queryable graph snapshot. osw-builder builds a VM image from an installer ISO, then captures its filesystem into a Neo4j graph — fully unattended — so you can diff and query operating systems the way you query a git history.
 
-It feeds a queryable graph of operating system evolution covering Windows 95 → 11 and Ubuntu 6.10 → 25.04.
+It feeds a queryable graph of operating system evolution covering Windows 95 → 11, Ubuntu 6.10 → 25.04 and Debian 11 → 12.
 
 **What it does, end to end:**
 
@@ -15,6 +15,9 @@ It feeds a queryable graph of operating system evolution covering Windows 95 →
 2. Register the image with Vagrant/libvirt
 3. Capture the filesystem into Neo4j via [neogit](https://github.com/OSWatcher/neogit) as content-addressed Merkle trees
 4. Optionally search for and install OS updates, snapshotting and capturing after each one
+
+A release published as a cloud image skips steps 1, 2 and 4: it is downloaded, mounted offline and committed in about a minute.
+See [Add a new image](https://oswatcher.github.io/osw-builder/how-to/add-new-image.html).
 
 The Windows registry is extracted afterwards from the captured commits, by the separate [plugins workflow](.github/workflows/plugins.yml).
 
@@ -65,6 +68,8 @@ cd osw-builder
 poetry install
 ```
 
+On the `next` branch, `poetry install` also needs the [neogit](https://github.com/OSWatcher/neogit) and [oswatcher-plugins](https://github.com/OSWatcher/oswatcher-plugins) repositories, on their `next` branch, cloned next to this one.
+
 `--recurse-submodules` matters: the Packer templates live in a git submodule. If you forgot it, run `git submodule update --init`.
 
 System dependencies (QEMU, libvirt, Vagrant, Docker, libguestfs) are not Python packages — install them first. See [Install system dependencies](https://oswatcher.github.io/osw-builder/how-to/install-system-deps.html).
@@ -101,6 +106,9 @@ export NEOGIT_OBJECT__SECRET_KEY=minioadmin
 ## Usage
 
 ```bash
+# Cloud image: download, mount offline, commit. No VM
+osw-builder capture_os debian-12 --branch=debian
+
 # Full pipeline: build image, capture to Neo4j, search and install updates
 osw-builder capture_os win10-22h2-19045.2006
 
@@ -147,7 +155,7 @@ Neo4j graph
 | Module | Role |
 |--------|------|
 | `image_builder` | Packer + Docker orchestration — builds VM images from ISOs |
-| `capture` | libguestfs-based filesystem capture into Neo4j |
+| `capture` | Capture into Neo4j from a VM disk, a disk image or a root filesystem |
 | `updates` | OS update search and installation (Windows + Ubuntu) |
 | `vagrant` | VM lifecycle: define, boot, snapshot, restore, destroy |
 
@@ -174,6 +182,7 @@ See `osw_builder/default_settings.yaml` for the full catalogue. Highlights:
 
 - **Windows**: XP SP3, 7, 8, 10 (1507 → 22H2), 11 (21H2 → 25H2)
 - **Ubuntu**: 6.10 (Edgy Eft) → 25.04 (Quirky Quokka)
+- **Debian**: 11 (Bullseye), 12 (Bookworm), from the official cloud images
 
 Legacy Windows 95/98/ME/2000 entries require pre-built Vagrant boxes (build your own).
 

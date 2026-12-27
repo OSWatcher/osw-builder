@@ -16,13 +16,24 @@ Neo4j graph
 
 Each stage is a distinct module, and each stage is *resumable* in the sense that if its output already exists (a box, a snapshot, a commit), the pipeline reuses it instead of redoing the work.
 
+## Images that skip the VM
+
+A cloud image or a root filesystem tarball is already an installed system. Such an image enters the pipeline at the capture stage:
+
+```
+URL ─▶ verified download ─▶ offline mount ─▶ capture ─▶ Neo4j graph
+```
+
+It costs about a minute instead of one to two hours. In exchange there is a single commit: IDLE and updates are states of a VM that
+has booted, and these images never boot. See {doc}`../how-to/add-new-image`.
+
 ## Why build inside Docker
 
 Packer, its plugins, and the QEMU toolchain are pinned inside the `ghcr.io/oswatcher/packer-templates` image. Running Packer in a container means contributors do not install Packer locally, and every build uses the same template versions. The container produces a `.qcow2` disk image, which is the only artefact that leaves the build stage.
 
 ## Why capture offline with libguestfs
 
-The capture stage does **not** boot the VM to read its filesystem. It uses libguestfs to mount the `.qcow2` disk image offline. This is faster, deterministic, and avoids a running OS mutating its own state while being read. The exception is the *updates* stage, which must boot the VM because installing updates is inherently an online operation.
+The capture stage does **not** boot the VM to read its filesystem. It uses libguestfs to mount the `.qcow2` disk image offline, every filesystem of the system at its mountpoint, so a separate `/boot` or `/usr` is captured too. This is faster, deterministic, and avoids a running OS mutating its own state while being read. The exception is the *updates* stage, which must boot the VM because installing updates is inherently an online operation.
 
 ## What lands in Neo4j
 

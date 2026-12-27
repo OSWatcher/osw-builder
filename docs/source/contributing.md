@@ -10,6 +10,8 @@ cd osw-builder
 poetry install
 ```
 
+On the `next` branch, `poetry install` also needs the [neogit](https://github.com/OSWatcher/neogit) and [oswatcher-plugins](https://github.com/OSWatcher/oswatcher-plugins) repositories, on their `next` branch, cloned next to this one.
+
 ## Code quality gate
 
 Run the full quality suite before every commit. CI runs the same checks:

@@ -1,11 +1,12 @@
 # osw-builder
 
 Builds a VM image from an OS installer ISO (Packer in Docker, Vagrant, libvirt), then commits its
-filesystem to Neo4j with `neogit`. Optionally installs updates and commits after each one.
+filesystem to Neo4j with `neogit`. Optionally installs updates and commits after each one. A cloud
+image or a root filesystem needs no VM: it is committed directly.
 
 ## Commands
 
-Requires Python 3.11+, Poetry, and the
+Requires Python 3.11+, Poetry, the `neogit` and `oswatcher-plugins` repositories checked out next to this one, and the
 [system dependencies](docs/source/how-to/install-system-deps.md): `poetry install` compiles
 `libvirt-python` and `guestfs`, and fails without their headers.
 
@@ -30,6 +31,8 @@ Expect one to two hours, mostly unattended. `<os_name>` is a `name:` in
 `osw_builder/default_settings.yaml`. `--skip-neogit` builds without touching Neo4j. All flags:
 [cli.md](docs/source/reference/cli.md).
 
+- An image with a `kind:` in the catalogue, such as `debian-12`, takes about a minute and needs no Packer, Vagrant or KVM:
+  download to `~/.cache/osw-builder`, offline mount, one commit. It never boots, so it has no IDLE or update commits.
 - An existing Vagrant box, VM or snapshot is reused. The IDLE snapshot waits 10 minutes; `--idle=false`
   skips it.
 - `--updates`, `--search-updates` and `--idle` cannot enable what the catalogue sets to `false`.
@@ -48,6 +51,7 @@ installed here as `poetry run runner`. Run them on each commit in this order: `f
 `osw_builder/settings.py` loads `osw_builder/default_settings.yaml` with Dynaconf. `OSW_BUILDER_*`
 variables override top-level keys. Schema: [configuration.md](docs/source/reference/configuration.md).
 
+- **New release:** prefer a cloud image, see [add-new-image.md](docs/source/how-to/add-new-image.md).
 - **ISO:** set `source:` (path or URL) on the image in `osw_builder/default_settings.yaml`.
 - **Skipping capture:** use `--skip-neogit`. The flag overwrites the `skip_neogit` setting on every run.
 - An image must be listed in exactly one entry of `branches:`. Order matters: each image inherits the
@@ -88,7 +92,7 @@ read-only. The capture creates the `objects` bucket.
 | `osw_builder/settings.py` | Settings and image inheritance |
 | `osw_builder/image_builder/` | Packer in Docker, answer files |
 | `osw_builder/vagrant/` | VM lifecycle and snapshots |
-| `osw_builder/capture/` | Offline mount with libguestfs, neogit commit |
+| `osw_builder/capture/` | Capture sources (disk, root filesystem), offline mount with libguestfs, neogit commit |
 | `osw_builder/updates/` | Update search and install, Windows and Ubuntu |
 
 Tests are in `tests/` and next to the code (`test_*.py`).
