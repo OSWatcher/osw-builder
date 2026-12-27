@@ -34,6 +34,10 @@ Without a name, all of them run except `strings`. `-f` extracts again what is al
 | `symbols` | `symbols.py` | Selects by MIME type, so needs `filetype` once. Downloads the PDBs of six binaries |
 | `symbols` | `linux_symbols.py` | Ubuntu kernels only. Downloads debug packages (1 GB per kernel); needs `dwarf2json`, `ar` and `zstd` on `PATH` |
 | `syscalls` | `syscalls.py` | x86-64 Linux kernels. Downloads the table of the upstream version from GitHub |
+| `kmod` | `kmod.py` | Linux: `modules.alias` and `modprobe.d` |
+| `polkit` | `polkit.py` | Linux: actions of polkit, and of PolicyKit, its name before 0.92 |
+| `dbus` | `dbus.py` | Linux: activation files and policies of the system bus |
+| `systemd` | `systemd.py` | Linux: units of the system manager, without the drop-ins |
 | `elf` | `elf.py` | Selects by MIME type. Executables and shared objects, not kernel modules |
 | `pe` | `pe.py` | Selects by MIME type. Not the files without code (`.mui`) |
 | `strings` | `strings.py` | On demand: thousands of nodes per binary. Selects like `elf` and `pe` |
@@ -61,6 +65,7 @@ This package's own Dynaconf prefix, `GPLUGINS`, currently has no settings. To ru
 | `plugins/__main__.py` | `runner` CLI |
 | `plugins/plugins/__init__.py` | `EXTRACTORS`: register new extractors here. `ON_DEMAND`: the ones that only run when named |
 | `plugins/plugins/symbols_service.py` | The `symbols` manifest and its items, shared by Windows and Linux |
+| `plugins/linux_config.py` | Readers of units and XML files, shared by `kmod`, `polkit`, `dbus` and `systemd` |
 | `plugins/linux_kernel.py` | Version and architecture of a kernel image, shared by `linux_symbols` and `syscalls` |
 | `plugins/migrate.py` | Migration of the graphs written before the manifests |
 | `tests/golden.py`, `tests/data/golden*` | Rows stored by version 0.14.2, that the extractors must still give |

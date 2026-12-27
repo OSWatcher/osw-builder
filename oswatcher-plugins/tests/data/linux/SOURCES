@@ -1,0 +1,12 @@
+Files of distributions, unchanged except modules.alias
+
+File                                    Package                                                    From
+blacklist-rare-network.conf             kmod 15-0ubuntu7                                           Ubuntu 14.04 cloud image
+isapnp                                  module-init-tools 3.3-pre11-4ubuntu5.8.04.1                Ubuntu 8.04.4 cloud image
+modules.alias (some lines of it)        linux-modules-7.0.0-48-generic 7.0.0-48.48, by depmod      Ubuntu 26.04 cloud image
+com.ubuntu.apport.policy                apport 2.34.1-0ubuntu0.1                                   Ubuntu 26.04 cloud image
+org.freedesktop.hal.dockstation.policy  hal 0.5.11~rc2-1ubuntu8.3                                  Ubuntu 8.04.4 cloud image
+hal.conf                                hal 0.5.11~rc2-1ubuntu8.3                                  Ubuntu 8.04.4 cloud image
+system.conf                             dbus 1.2.1-5+lenny2                                        Debian 5 package
+org.freedesktop.hostname1.service       systemd 259.9-0ubuntu0.1                                   Ubuntu 26.04 cloud image
+cloud-init-hotplugd.service             cloud-init-base 26.2-0ubuntu1~26.04.3                      Ubuntu 26.04 cloud image

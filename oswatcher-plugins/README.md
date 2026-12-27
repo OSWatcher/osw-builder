@@ -20,6 +20,10 @@ poetry install
 | `winreg` | System registry hives of Windows | Keys and values |
 | `symbols` | Windows kernel and main system DLLs, Ubuntu kernels | Symbols and type layouts, from the published debug symbols |
 | `syscalls` | Linux x86-64 kernels | Syscall table |
+| `kmod` | `modules.alias` and `modprobe.d` of Linux | What makes the kernel load a module, and the rules of modprobe |
+| `polkit` | Policy files of polkit | Actions, and who can do them |
+| `dbus` | System bus configuration | Services, and who can talk to them |
+| `systemd` | Units of the system manager | Sections and directives |
 | `elf` | ELF executables and shared objects | Hardening flags, toolchain, needed libraries, imports, exports, sections |
 | `pe` | PE files with code | Hardening flags, toolchain, signature, version, imports, exports, sections |
 | `strings` | The same as `elf` and `pe` | Strings of the read-only data. Only runs when named |

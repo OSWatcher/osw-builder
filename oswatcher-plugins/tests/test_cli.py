@@ -6,6 +6,7 @@ from click.testing import CliRunner
 from neogit.resource import Report
 
 from plugins.__main__ import runner
+from plugins.plugins import EXTRACTORS
 
 
 def run(*args, reports=None):
@@ -21,8 +22,8 @@ def test_all_extractors_but_strings_run_by_default():
     assert result.exit_code == 0
     commit, extractors, force, retry_unavailable = call.args
     assert commit == "commit"
-    names = [e.manifest.name for e in extractors]
-    assert names == ["filetype", "winreg", "symbols", "symbols", "syscalls", "elf", "pe"]
+    assert [e.manifest.name for e in extractors] == [e.manifest.name for e in EXTRACTORS]
+    assert "strings" not in [e.manifest.name for e in extractors]
     assert not force and not retry_unavailable
 
 

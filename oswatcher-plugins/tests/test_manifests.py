@@ -127,11 +127,11 @@ def test_extractors_with_the_same_name_have_the_same_manifest():
     assert all(extractor.manifest in MANIFESTS for extractor in EXTRACTORS + ON_DEMAND)
 
 
-def test_labels_belong_to_one_manifest():
-    """They are global in the graph, like the relationship types of the entry points"""
+def test_labels_and_entry_points_belong_to_one_manifest():
     labels = [kind for manifest in MANIFESTS for kind in manifest.kinds]
     rels = [edge.rel for manifest in MANIFESTS for edge in manifest.entry_points]
-    assert len(labels) == len(set(labels)) and len(rels) == len(set(rels))
+    assert len(set(labels)) == len(labels)
+    assert len(set(rels)) == len(rels)
 
 
 def test_manifests_are_published_for_fsck():
