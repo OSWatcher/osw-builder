@@ -1662,31 +1662,33 @@ name = "neogit"
 version = "0.16.0"
 description = "Git-like tool backed by Neo4j"
 optional = false
-python-versions = "<4.0,>=3.10"
+python-versions = "^3.10"
 groups = ["main"]
-files = [
-    {file = "neogit-0.16.0-py3-none-any.whl", hash = "sha256:7ff561bddd6e30e1459358fa1d7815311fce5ee327ec998cd060e927f612a416"},
-    {file = "neogit-0.16.0.tar.gz", hash = "sha256:6d7776888ee82da584973c436f67667abf4511a275e0b6c04a227d7796601943"},
-]
+files = []
+develop = true
 
 [package.dependencies]
 apache-libcloud = "3.8.0"
 appdirs = "1.4.4"
-attrs = ">=23.2.0,<24.0.0"
+attrs = "^23.2.0"
 coloredlogs = "15.0"
 docopt = "0.6.2"
 dynaconf = "3.2.5"
 fasteners = "0.16"
-ipdb = ">=0.13.13,<0.14.0"
+ipdb = "^0.13.13"
 more-itertools = "8.7.0"
 neo4j = "5.19"
 neomodel = "5.3.2"
-poethepoet = ">=0.26.1,<0.27.0"
+poethepoet = "^0.26.1"
 py2neo-history = "2021.2.0"
 PyYAML = "6.0.1"
-rich = ">=15.0.0,<16.0.0"
-types-PyYAML = ">=6.0.0,<7.0.0"
-typing-extensions = ">=4.0.0,<5.0.0"
+rich = "^15.0.0"
+types-PyYAML = "^6.0.0"
+typing-extensions = "^4.0.0"
+
+[package.source]
+type = "directory"
+url = "../neogit"
 
 [[package]]
 name = "neomodel"
@@ -1710,32 +1712,34 @@ pandas = ["pandas"]
 
 [[package]]
 name = "oswatcher-plugins"
-version = "0.14.0"
+version = "0.14.2"
 description = "Analysis plugins for OSWatcher — extract and analyze OS artifacts into Neo4j"
 optional = false
-python-versions = "<4.0,>=3.11"
+python-versions = "^3.11"
 groups = ["main"]
-files = [
-    {file = "oswatcher_plugins-0.14.0-py3-none-any.whl", hash = "sha256:162b7b5a39473dcac384221b8df27e0e929e20e4bf6317b9252b234a50d6e7fc"},
-    {file = "oswatcher_plugins-0.14.0.tar.gz", hash = "sha256:d76f5e5f572f35cf1832b04762402f7643fd572697919d671d2e0c1157242905"},
-]
+files = []
+develop = true
 
 [package.dependencies]
-attrs = ">=23.2.0,<24.0.0"
-click = ">=8.1.7,<9.0.0"
-dynaconf = ">=3.2.5,<4.0.0"
-gitpython = ">=3.1.0,<4.0.0"
-ipdb = ">=0.13.13,<0.14.0"
-jsonschema = ">=4.21.1,<5.0.0"
+attrs = "^23.2.0"
+click = "^8.1.7"
+dynaconf = "^3.2.5"
+gitpython = "^3.1.0"
+ipdb = "^0.13.13"
+jsonschema = "^4.21.1"
 lief = "0.14.0"
-neogit = ">=0.16.0,<0.17.0"
-poethepoet = ">=0.26.1,<0.27.0"
-pypeln = ">=0.4.9,<0.5.0"
-python-magic = ">=0.4.27,<0.5.0"
-regipy = ">=4.1.1,<5.0.0"
-requests = ">=2.31,<3.0"
-setuptools = "*"
-volatility3 = ">=2.26.2,<3.0.0"
+neogit = "^0.16.0"
+poethepoet = "^0.26.1"
+pypeln = "^0.4.9"
+python-magic = "^0.4.27"
+regipy = "^4.1.1"
+requests = "^2.31"
+setuptools = "<81"
+volatility3 = "^2.26.2"
+
+[package.source]
+type = "directory"
+url = "../oswatcher-plugins"
 
 [[package]]
 name = "packaging"
@@ -3058,4 +3062,4 @@ test = ["pytest", "pytest-cov"]
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.11"
-content-hash = "d19258beee4f4726a777e57e0172afc32bf78a364a940bca0dd3f28a0775fb54"
+content-hash = "c92fe89f884ec50c899f842719dca347319e3a8ddc0ae1a27191b8d90ebb285e"
