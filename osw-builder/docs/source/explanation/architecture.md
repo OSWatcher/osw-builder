@@ -51,6 +51,20 @@ The captured filesystem is stored as a **content-addressed Merkle tree**, the sa
 
 Because nodes are content-addressed, two snapshots that share an identical subtree point at the *same* nodes. This is what makes diffing two OS versions cheap: unchanged subtrees are literally the same graph nodes, so a diff only has to walk where the hashes differ. The actual file bytes live in MinIO, keyed by content hash; Neo4j holds the structure.
 
+## Privileged files
+
+The mode, owner and extended attributes of a file are in no hash of the tree. The ones that matter most for security are stored
+beside it, at capture time:
+
+```cypher
+(Tree)-[:HAS_PRIVILEGED_FILE {name: "/usr/bin/sudo"}]->(PrivilegedFile {mode: "4755", uid: 0, gid: 0})
+```
+
+The root `Tree` of the commit gets one entry per regular file with a setuid bit, a setgid bit or a file capability (`caps`, such as
+`cap_net_raw=ep`). They are read from the mounted filesystem, or from the headers of a tarball, never from its extracted copy.
+
+Two commits with exactly the same files share their `Tree`, and so the facts of the first one captured.
+
 ## Why snapshots and updates are chained
 
 A single `capture_os` run can produce several commits: the build, an idle capture, and one commit per installed update. They are chained with the `--before` relationship so the graph records the *order* in which states occurred. This turns the database into a timeline you can query — "what changed when update X was installed" becomes a graph traversal.

@@ -1,11 +1,21 @@
 import logging
 from datetime import datetime
+from functools import lru_cache
 from typing import Optional
 
 from neogit.service import Neogit
 
 from ..settings import settings
+from .privileged import PRIVILEGED
 from .source import Source
+
+
+@lru_cache
+def get_neogit(debug: bool = False) -> Neogit:
+    """One instance per process: each one opens connections, and a package history makes hundreds of commits"""
+    neo = Neogit(debug=debug)
+    neo.init()
+    return neo
 
 
 def capture_neogit(
@@ -18,7 +28,7 @@ def capture_neogit(
     before: Optional[str] = None,
     date: Optional[datetime] = None,
 ) -> Optional[str]:
-    """Commit the directory yielded by a source to Neogit.
+    """Commit the system yielded by a source to Neogit, with its privileged files.
 
     Args:
         source: The source, only opened if there is something to commit
@@ -38,18 +48,21 @@ def capture_neogit(
         logging.info("Skipping Neogit capture on %s (skip_neogit flag is enabled)", name)
         return None
 
-    with source as root:
-        logging.debug("Source directory: %s", root)
-        # ensure init
-        neo = Neogit(debug=debug)
-        neo.init()
+    with source as system:
+        logging.debug("Source directory: %s", system.root)
+        neo = get_neogit(debug)
         logging.info("Running Neogit capture on %s", name)
-        return neo.commit(name, root, branch_name=branch_name, unique=unique, desc=desc, before=before, date=date)
+        commit = neo.commit(
+            name, system.root, branch_name=branch_name, unique=unique, desc=desc, before=before, date=date
+        )
+        # shortcut: a commit found by its name (unique) is assumed to come from the same source, compare the trees if a
+        # name is ever built twice
+        neo.attach(commit, PRIVILEGED, system.privileged)
+        return commit
 
 
 def create_branch(branch_name: str, commit_hash: str):
     if settings.skip_neogit:
         logging.info("Skipping branch creation for %s (skip_neogit flag is enabled)", branch_name)
         return
-    neo = Neogit()
-    neo.create_branch(branch_name, commit_hash)
+    get_neogit().create_branch(branch_name, commit_hash)

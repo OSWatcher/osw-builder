@@ -58,7 +58,7 @@ Variables prefixed with `NEOGIT_` configure neogit, which writes to Neo4j and ob
 * - `images`
   - The image catalogue — a flat list of every OS definition.
 * - `branches`
-  - Groups images into inheritance chains (`debian`, `windows`, `ubuntu-server`).
+  - Groups images into inheritance chains (`debian`, `fedora`, `windows`, `ubuntu-server`, ...).
 ```
 
 ## Image entry
@@ -86,6 +86,9 @@ image is built and run as a VM.
   - Path or URL of a disk image (qcow2, raw). Every filesystem listed in the `/etc/fstab` of the system is captured.
 * - `rootfs`
   - Path or URL of a root filesystem tarball, or path of a directory.
+* - `deb`
+  - Path or URL of a Debian binary package. Its control file and maintainer scripts are in `/DEBIAN`. Its members cannot be compressed
+    with zstd.
 ```
 
 With a `kind`, `source` is required, a URL needs a `checksum`, and a local file is verified if it has one. `build_config` and
@@ -145,4 +148,4 @@ A `runtime_config` value of `false` is "sticky": once an image in a branch disab
 
 ## `branches`
 
-A branch is an ordered list that defines an inheritance chain. Entries are processed top to bottom; each one inherits the accumulated configuration of everything above it. An image must appear in exactly one branch. The shipped branches are `debian`, `windows` and `ubuntu-server`.
+A branch is an ordered list that defines an inheritance chain. Entries are processed top to bottom; each one inherits the accumulated configuration of everything above it. An image must appear in exactly one branch. The shipped branches are `debian`, `ubuntu-cloud`, `centos-almalinux`, `fedora` and `opensuse-leap` (cloud images), `windows` and `ubuntu-server`.

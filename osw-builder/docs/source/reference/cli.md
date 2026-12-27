@@ -1,6 +1,6 @@
 # CLI reference
 
-osw-builder exposes a single command through the `osw-builder` entry point.
+osw-builder exposes two commands through the `osw-builder` entry point: `capture_os` and `capture_history`.
 
 ## `capture_os`
 
@@ -59,6 +59,8 @@ An image with a `kind` in the catalogue (see {doc}`configuration`) is downloaded
 only `--branch`, `--before`, `--skip-neogit` and `--debug` have an effect. With `--skip-neogit`, the image is only downloaded and
 verified.
 
+The commit goes to `--branch` only: the branch named after the OS holds the IDLE and update commits of a VM.
+
 ### Examples
 
 ```bash
@@ -76,4 +78,37 @@ osw-builder capture_os ubuntu-22.04 --skip-neogit
 
 # Extra Packer resources, debug logging
 osw-builder capture_os ubuntu-22.04 --var cpus=4 -d
+```
+
+## `capture_history`
+
+Capture every version of a Debian binary package, from [snapshot.debian.org](https://snapshot.debian.org).
+
+```
+osw-builder capture_history <package> [--arch=<ARCH>] [--since=<DATE>] [--branch=<BRANCH_NAME>] [-d]
+```
+
+`<package>`
+: Name of the binary package, such as `liblzma5` (not the source package, `xz-utils`).
+
+`--arch=<ARCH>`
+: Debian architecture, such as `arm64`. Default: `amd64`.
+
+`--since=<DATE>`
+: Only the versions first published since that day (`YYYY-MM-DD`).
+
+`--branch=<BRANCH_NAME>`
+: Default: `debian-pkg/<package>`, or `debian-pkg/<package>:<arch>` for another architecture than `amd64`.
+
+The branch gets one commit per version of the package, named after the version, dated by its first publication, and in
+version order: the dates are not in order when a stable release got an update. A version that was never built for the architecture is skipped.
+
+A run only captures the versions that the branch does not have, each one at its place: run it again to follow the package, or after
+an interruption. Requests are sequential, with a pause of one second after each, and the answers and packages are kept in
+`~/.cache/osw-builder`.
+
+```bash
+osw-builder capture_history anacron
+osw-builder capture_history liblzma5 --arch=arm64
+osw-builder capture_history openssh-server --since=2015-01-01
 ```

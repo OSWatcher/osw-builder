@@ -3,10 +3,12 @@
 """
 Usage:
     builder.py capture_os <os_name> [options] [--var <packer_args>...] [--before=<commit>]
+    builder.py capture_history <package> [options]
     builder.py (-h | --help)
 
 Arguments:
     <os_name>                           Name of the OS to capture (optional)
+    <package>                           Debian binary package: commits each of its versions
 
 Options:
     -h --help                           Display this message
@@ -19,6 +21,8 @@ Options:
     --network                           Enable network access during build
     --skip-neogit                       Skip neogit capture operations
     --branch=<BRANCH_NAME>              Neogit branch to commit to
+    --arch=<ARCH>                       History: Debian architecture of the package (amd64 if not given)
+    --since=<DATE>                      History: only the versions published since that day (YYYY-MM-DD)
     --var <packer_args>...              Extra packer arguments
 """
 
@@ -27,6 +31,7 @@ import logging
 import shutil
 import time
 from contextlib import ExitStack, suppress
+from datetime import datetime, timezone
 from pathlib import Path
 from pprint import pformat
 
@@ -34,7 +39,7 @@ import attrs
 from docopt import docopt
 
 from osw_builder import vagrant
-from osw_builder.capture import capture_neogit, create_branch, disk, open_image
+from osw_builder.capture import capture_history, capture_neogit, create_branch, disk, open_image
 from osw_builder.image_builder.build import build_image_with_inheritance
 from osw_builder.settings import get_image_source, resolve_image_config, settings
 from osw_builder.updates.core import OSType, detect_os_type
@@ -92,8 +97,6 @@ def capture_os(os_name, args):
     # Extract and parse release_date (year-month format)
     release_date = None
     if "release_date" in entry:
-        from datetime import datetime, timezone
-
         try:
             # Parse "YYYY-MM" format, default to first day of month, use UTC timezone
             release_date = datetime.strptime(entry["release_date"], "%Y-%m").replace(tzinfo=timezone.utc)
@@ -108,8 +111,8 @@ def capture_os(os_name, args):
     logging.debug("Resolved config for %s:\n%s", os_name, pformat(attrs.asdict(config), width=80, depth=2))
 
     def capture_build(source):
-        """Commit the system as installed, and start the branch named after the OS"""
-        commit = capture_neogit(
+        """Commit the system as installed"""
+        return capture_neogit(
             source,
             os_name,
             branch_name=neogit_branch,
@@ -118,8 +121,6 @@ def capture_os(os_name, args):
             before=before,
             date=release_date,
         )
-        with suppress(ValueError):
-            create_branch(os_name, commit)
 
     image_source = get_image_source(entry)
     if image_source:
@@ -211,7 +212,10 @@ def capture_os(os_name, args):
         # process build snapshot
         vagrant.snapshot_restore(vagrant_dir, BUILD_SNAPSHOT.to_raw_tag())
         # use description from default_settings.yaml just for build snapshot
-        capture_build(disk(qcow_path))
+        commit = capture_build(disk(qcow_path))
+        # the IDLE state and the updates go to a branch named after the OS
+        with suppress(ValueError):
+            create_branch(os_name, commit)
         snap_list.pop(0)  # remove build snapshot from the list
         branch_name = box_name
 
@@ -293,8 +297,6 @@ def capture_os(os_name, args):
 
             # For Ubuntu, use date-based naming; for Windows, use update name
             if os_type == OSType.UBUNTU:
-                from datetime import datetime
-
                 date_str = datetime.now().strftime("%Y-%m-%d")
                 snapshot_name = f"ubuntu-updates-{date_str}"
             else:
@@ -350,6 +352,13 @@ def main(args):
 
     if args["capture_os"]:
         capture_os(args["<os_name>"], args)
+        return
+
+    if args["capture_history"]:
+        since = args["--since"]
+        if since:
+            since = datetime.strptime(since, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        capture_history(args["<package>"], args["--arch"], args["--branch"], since)
         return
 
 

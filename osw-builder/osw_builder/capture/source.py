@@ -1,43 +1,94 @@
-"""Capture sources. Each one is a context manager yielding a read-only directory: the root of a system."""
+"""Capture sources. Each one is a context manager yielding the root of a system, read-only, and its privileged files."""
 
 import hashlib
+import io
 import logging
 import shutil
 import tarfile
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
-from typing import ContextManager, Iterator
+from typing import BinaryIO, ContextManager, Dict, Iterable, Iterator, List, Union
 from urllib.parse import urlparse
 from urllib.request import urlopen
 
 from appdirs import user_cache_dir
+from attrs import frozen
+from neogit.resource import Item
 
 from ..settings import ImageSource, get_local_source
+from . import privileged
 from .guest_filesystem import LibguestFSMnt
 
-Source = ContextManager[Path]
+
+@frozen
+class System:
+    root: Path
+    # may be a generator, that reads the root: consume it while the source is open
+    privileged: Iterable[Item]
+
+
+Source = ContextManager[System]
 
 CACHE_DIR = Path(user_cache_dir("osw-builder"))
 
 
 @contextmanager
-def disk(path: Path) -> Iterator[Path]:
+def disk(path: Path) -> Iterator[System]:
     """The filesystems of a disk: the one of a VM, or a disk image in any format QEMU reads"""
     with LibguestFSMnt(path, local=True, readonly=True) as mnt:
-        yield Path(mnt)
+        yield System(Path(mnt), privileged.from_directory(Path(mnt)))
 
 
 @contextmanager
-def rootfs(path: Path) -> Iterator[Path]:
+def rootfs(path: Path) -> Iterator[System]:
     """A root filesystem: a directory is read in place, a tarball is extracted to a temporary one"""
     if path.is_dir():
-        yield path
+        yield System(path, privileged.from_directory(path))
         return
     with TemporaryDirectory() as root:
-        with tarfile.open(path) as tar:
-            tar.extractall(root, filter=_extraction_filter)
-        yield Path(root)
+        yield System(Path(root), _extract(path, Path(root)))
+
+
+@contextmanager
+def deb(path: Path) -> Iterator[System]:
+    """A Debian binary package: the files it installs, and its control files in /DEBIAN like dpkg-deb --raw-extract"""
+    members = _read_ar(path)
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        items = _extract(_find_tar(members, "data.tar"), root)
+        control = root / "DEBIAN"
+        control.mkdir()
+        _extract(_find_tar(members, "control.tar"), control)
+        yield System(root, items)
+
+
+def _read_ar(path: Path) -> Dict[str, bytes]:
+    """The files of an ar archive, in memory"""
+    members = {}
+    with open(path, "rb") as f:
+        if f.read(8) != b"!<arch>\n":
+            raise ValueError(f"{path} is not an ar archive")
+        while header := f.read(60):
+            if len(header) != 60 or not header.endswith(b"`\n"):
+                raise ValueError(f"{path} is corrupt")
+            size = int(header[48:58])
+            # GNU ar ends the names with a slash
+            members[header[:16].decode().rstrip().rstrip("/")] = f.read(size)
+            f.seek(size % 2, io.SEEK_CUR)
+    return members
+
+
+def _find_tar(members: Dict[str, bytes], name: str) -> BinaryIO:
+    # shortcut: tarfile cannot read .zst (Ubuntu packages since 21.10), use tarfile of Python 3.14 to capture those
+    return io.BytesIO(next(content for member, content in members.items() if member.startswith(name)))
+
+
+def _extract(archive: Union[Path, BinaryIO], dest: Path) -> List[Item]:
+    """Extract a tarball without root, and return the privileged files that its headers describe"""
+    with tarfile.open(archive) if isinstance(archive, Path) else tarfile.open(fileobj=archive) as tar:
+        tar.extractall(dest, filter=_extraction_filter)
+        return privileged.from_tar(tar.getmembers())
 
 
 def _extraction_filter(member: tarfile.TarInfo, dest: str) -> tarfile.TarInfo:
@@ -52,8 +103,7 @@ def _extraction_filter(member: tarfile.TarInfo, dest: str) -> tarfile.TarInfo:
 
 def open_image(image: ImageSource) -> Source:
     """Download the image if it is a URL, and return the source that opens it"""
-    path = fetch(image)
-    return disk(path) if image.kind == "disk" else rootfs(path)
+    return {"disk": disk, "rootfs": rootfs, "deb": deb}[image.kind](fetch(image))
 
 
 def fetch(image: ImageSource) -> Path:

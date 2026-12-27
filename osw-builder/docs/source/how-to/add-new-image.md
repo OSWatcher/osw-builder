@@ -40,7 +40,8 @@ branches:
     - *debian_12
 ```
 
-- `kind` is `disk` for a disk image (qcow2, raw), or `rootfs` for the tarball or the directory of a root filesystem.
+- `kind` is `disk` for a disk image (qcow2, raw), `rootfs` for the tarball or the directory of a root filesystem, or `deb` for a Debian
+  binary package.
 - `source` is a URL or a local path. Use a dated build: the content of a `latest` URL changes, and its checksum with it.
 - `checksum` is `sha1:`, `sha256:` or `sha512:` followed by the digest the vendor publishes. A URL must have one.
 

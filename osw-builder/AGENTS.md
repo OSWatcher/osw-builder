@@ -31,7 +31,7 @@ Expect one to two hours, mostly unattended. `<os_name>` is a `name:` in
 `osw_builder/default_settings.yaml`. `--skip-neogit` builds without touching Neo4j. All flags:
 [cli.md](docs/source/reference/cli.md).
 
-- An image with a `kind:` in the catalogue, such as `debian-12`, takes about a minute and needs no Packer, Vagrant or KVM:
+- An image with a `kind:` in the catalogue, such as `debian-12` or `fedora-45`, takes about a minute and needs no Packer, Vagrant or KVM:
   download to `~/.cache/osw-builder`, offline mount, one commit. It never boots, so it has no IDLE or update commits.
 - An existing Vagrant box, VM or snapshot is reused. The IDLE snapshot waits 10 minutes; `--idle=false`
   skips it.
@@ -41,7 +41,10 @@ Expect one to two hours, mostly unattended. `<os_name>` is a `name:` in
   branch named after the OS. `--before` takes a commit **name**, not a hash.
 - Logs: `packer-build.log` and `vagrant.log` in the current directory.
 
-Captures contain only files. Registry, symbols, syscalls and MIME types come from
+`poetry run osw-builder capture_history <package> [--arch=arm64] [--since=YYYY-MM-DD]` commits every version of a Debian binary package,
+from snapshot.debian.org, on the branch `debian-pkg/<package>` (`:<arch>` is added if it is not amd64). Run it again to resume or to follow the package.
+
+Captures contain only files, and the list of the privileged ones (setuid, setgid, file capabilities) on the root `Tree`. Registry, symbols, syscalls and MIME types come from
 [`../oswatcher-plugins/AGENTS.md`](../oswatcher-plugins/AGENTS.md), installed here: run `poetry run runner extract <commit_hash>` on each commit.
 
 ## Settings
@@ -90,7 +93,7 @@ read-only. The capture creates the `objects` bucket.
 | `osw_builder/settings.py` | Settings and image inheritance |
 | `osw_builder/image_builder/` | Packer in Docker, answer files |
 | `osw_builder/vagrant/` | VM lifecycle and snapshots |
-| `osw_builder/capture/` | Capture sources (disk, root filesystem), offline mount with libguestfs, neogit commit |
+| `osw_builder/capture/` | Capture sources (disk, root filesystem, Debian package), offline mount with libguestfs, privileged files, neogit commit |
 | `osw_builder/updates/` | Update search and install, Windows and Ubuntu |
 
 Tests are in `tests/` and next to the code (`test_*.py`). CI runs them in Docker. The workflows are listed in

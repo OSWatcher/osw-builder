@@ -33,8 +33,8 @@ def get_local_source(source: str) -> Optional[Path]:
 class ImageSource:
     """An image that is captured as it is: nothing to build, and never booted."""
 
-    # disk: a disk image. rootfs: the tarball or the directory of a root filesystem
-    kind: str = field(validator=validators.in_(("disk", "rootfs")))
+    # disk: a disk image. rootfs: the tarball or the directory of a root filesystem. deb: a Debian binary package
+    kind: str = field(validator=validators.in_(("disk", "rootfs", "deb")))
     source: str = field(validator=validators.instance_of(str))
     checksum: Optional[str] = field(default=None, validator=validators.optional(validators.matches_re(CHECKSUM)))
 

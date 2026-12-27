@@ -16,12 +16,15 @@ Designed around pure functions plus context managers for testability:
 
 ## `capture`
 
-Capture into Neo4j via neogit, as content-addressed Merkle trees. A *source* is a context manager yielding a read-only directory; the commit does not know where that directory comes from.
+Capture into Neo4j via neogit, as content-addressed Merkle trees. A *source* is a context manager yielding a read-only directory and its privileged files; the commit does not know where they come from.
 
 - `disk(path)` — source: the filesystems of a VM disk or of a disk image, mounted offline with libguestfs
 - `rootfs(path)` — source: a root filesystem, tarball or directory
+- `deb(path)` — source: a Debian binary package, with its control files in `/DEBIAN`
 - `open_image(image)` — download and verify an image declared in the catalogue, and return its source
-- `capture_neogit(source, name, ...)` — commit a source
+- `capture_neogit(source, name, ...)` — commit a source, and attach its privileged files
+- `capture_history(package, ...)` — commit each version of a Debian package
+- `PRIVILEGED` (`privileged.py`) — manifest of the setuid, setgid and file capability facts
 - `create_branch(name, commit)` — create the neogit branch for an OS
 
 ## `updates`
@@ -49,4 +52,4 @@ Dynaconf-backed configuration loading and the inheritance resolver:
 
 ## Entry point
 
-`osw_builder/__main__.py` parses the CLI with docopt and dispatches to `capture_os`. The console script is registered in `pyproject.toml` as `osw-builder`.
+`osw_builder/__main__.py` parses the CLI with docopt and dispatches to `capture_os` or `capture_history`. The console script is registered in `pyproject.toml` as `osw-builder`.

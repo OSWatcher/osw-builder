@@ -25,7 +25,8 @@ def test_each_image_is_valid(image):
 
 def test_only_images_with_a_kind_are_captured_without_a_vm():
     declared = {image["name"] for image in settings["images"] if get_image_source(image)}
-    assert declared == {"debian-11", "debian-12"}
+    assert {"debian-12", "centos-7.1", "fedora-45"} <= declared
+    assert not declared & {"ubuntu-24.04", "win10-ts1-1507"}
 
 
 @pytest.mark.parametrize(
@@ -33,6 +34,7 @@ def test_only_images_with_a_kind_are_captured_without_a_vm():
     [
         {"kind": "disk", "source": URL, "checksum": SHA1},
         {"kind": "rootfs", "source": "/srv/rootfs"},
+        {"kind": "deb", "source": "/srv/package.deb"},
     ],
 )
 def test_valid_source(entry):

@@ -463,8 +463,29 @@ images:
     checksum: "sha256:8b44046211118639c673335a80359f4b3f0d9e52c33fe61c59072b1b61bdecc5"
     release_date: "2025-04"
 
-  # Debian cloud images, first build of each release. `kind` makes them captured as they are: no build, no VM
-  # Dated builds and their SHA512SUMS: https://cloud.debian.org/images/cloud/
+  # Cloud images, one per release. `kind` makes them captured as they are: no build, no VM
+  # Debian: first build of each release. Dated builds and their SHA512SUMS: https://cloud.debian.org/images/cloud/
+  - name: &debian_8 "debian-8"
+    description: "Debian 8 (Jessie)"
+    kind: disk
+    source: "https://cloud.debian.org/images/cloud/OpenStack/archive/8.0.0/debian-8.0.0-openstack-amd64.qcow2"
+    checksum: "sha512:25d09b1c580fbfb47f061f6438e6302b199585ac066eb9b3cb526f2ed72f117ba10630c4b7bacd1419276f9dc620a78fd19976913211eeeedeaeab4c906e4f76"
+    release_date: "2015-04"
+
+  - name: &debian_9 "debian-9"
+    description: "Debian 9 (Stretch)"
+    kind: disk
+    source: "https://cloud.debian.org/images/cloud/OpenStack/archive/9.0.0-20170617/debian-9.0.0-openstack-amd64.qcow2"
+    checksum: "sha512:77f7e14719d4e513d98459e0ff9642558a688b28f2321f7a8661c9a88b795704c97599c12601584683958242b55beba716f876fa7f583469ef7e9923af6fdd02"
+    release_date: "2017-06"
+
+  - name: &debian_10 "debian-10"
+    description: "Debian 10 (Buster)"
+    kind: disk
+    source: "https://cloud.debian.org/images/cloud/OpenStack/archive/10.0.0/debian-10.0.0-openstack-amd64.qcow2"
+    checksum: "sha512:67f3af83e2be44e7e1612cc7dc33732ee060bca97480e4b786e3e18eacb5a9fd2c272eb6af85b81c097ddcc2cbd187c5916f3e34488dd3dd98b42662f6b54968"
+    release_date: "2019-07"
+
   - name: &debian_11 "debian-11"
     description: "Debian 11 (Bullseye)"
     kind: disk
@@ -479,10 +500,243 @@ images:
     checksum: "sha512:ef30b557dc765a8e29ce770b57b74fce9e9bbb96bc397cb1b53e142164958fb516e95206bad869dee95a372ec4ad717cb0d03b202a3ce8a7596fa58f21837301"
     release_date: "2023-06"
 
+  - name: &debian_13 "debian-13"
+    description: "Debian 13 (Trixie)"
+    kind: disk
+    source: "https://cloud.debian.org/images/cloud/trixie/20250806-2196/debian-13-genericcloud-amd64-20250806-2196.qcow2"
+    checksum: "sha512:45e654fc4c423f004b208b57286e3e29143979a1f72631040360817c87b4e75918fd6abc77eee5c0dcf49fb3486b92439530cd7f11994cdc2a6d277f35ba9a1d"
+    release_date: "2025-08"
+
+  # Ubuntu LTS: first build of each release. Dated builds and their SHA256SUMS: https://cloud-images.ubuntu.com/releases/
+  - name: &ubuntu_cloud_14_04 "ubuntu-cloud-14.04"
+    description: "Ubuntu 14.04 LTS (Trusty Tahr), cloud image"
+    kind: disk
+    source: "https://cloud-images.ubuntu.com/releases/trusty/release-20140416.1/ubuntu-14.04-server-cloudimg-amd64-disk1.img"
+    checksum: "sha256:521c2ea63c2eb83c3dec1962c44b5097e3abd36697cee3ae0cf6e8a374f0613f"
+    release_date: "2014-04"
+
+  - name: &ubuntu_cloud_16_04 "ubuntu-cloud-16.04"
+    description: "Ubuntu 16.04 LTS (Xenial Xerus), cloud image"
+    kind: disk
+    source: "https://cloud-images.ubuntu.com/releases/xenial/release-20160420.3/ubuntu-16.04-server-cloudimg-amd64-disk1.img"
+    checksum: "sha256:66ad76ce07846f48da826f3771f6f572fcb745416570571fd278c03ee07f06df"
+    release_date: "2016-04"
+
+  - name: &ubuntu_cloud_18_04 "ubuntu-cloud-18.04"
+    description: "Ubuntu 18.04 LTS (Bionic Beaver), cloud image"
+    kind: disk
+    source: "https://cloud-images.ubuntu.com/releases/bionic/release-20180426.2/ubuntu-18.04-server-cloudimg-amd64.img"
+    checksum: "sha256:2f3031c24651fb5ad1f4fb6f14a46377702c2db20ca28ae66587bf9e5b7848ce"
+    release_date: "2018-04"
+
+  - name: &ubuntu_cloud_20_04 "ubuntu-cloud-20.04"
+    description: "Ubuntu 20.04 LTS (Focal Fossa), cloud image"
+    kind: disk
+    source: "https://cloud-images.ubuntu.com/releases/focal/release-20200423/ubuntu-20.04-server-cloudimg-amd64.img"
+    checksum: "sha256:266663b10f788f784a425873086051910084bc08c059bf8e4a9490ce306f8d7e"
+    release_date: "2020-04"
+
+  - name: &ubuntu_cloud_22_04 "ubuntu-cloud-22.04"
+    description: "Ubuntu 22.04 LTS (Jammy Jellyfish), cloud image"
+    kind: disk
+    source: "https://cloud-images.ubuntu.com/releases/jammy/release-20220420/ubuntu-22.04-server-cloudimg-amd64.img"
+    checksum: "sha256:de5e632e17b8965f2baf4ea6d2b824788e154d9a65df4fd419ec4019898e15cd"
+    release_date: "2022-04"
+
+  - name: &ubuntu_cloud_24_04 "ubuntu-cloud-24.04"
+    description: "Ubuntu 24.04 LTS (Noble Numbat), cloud image"
+    kind: disk
+    source: "https://cloud-images.ubuntu.com/releases/noble/release-20240423/ubuntu-24.04-server-cloudimg-amd64.img"
+    checksum: "sha256:32a9d30d18803da72f5936cf2b7b9efcb4d0bb63c67933f17e3bdfd1751de3f3"
+    release_date: "2024-04"
+
+  - name: &ubuntu_cloud_26_04 "ubuntu-cloud-26.04"
+    description: "Ubuntu 26.04 LTS (Resolute Raccoon), cloud image"
+    kind: disk
+    source: "https://cloud-images.ubuntu.com/releases/resolute/release-20260421/ubuntu-26.04-server-cloudimg-amd64.img"
+    checksum: "sha256:8ed228c9f08a50122fa72307623d9f88d9209ba26e7e849edd584fa675e34863"
+    release_date: "2026-04"
+
+  # CentOS, then AlmaLinux: first image published for each major release, dated by its point release
+  - name: &centos_6_7 "centos-6.7"
+    description: "CentOS 6.7"
+    kind: disk
+    source: "https://cloud.centos.org/centos/6/images/CentOS-6-x86_64-GenericCloud-1508.qcow2c"
+    checksum: "sha256:ed3e3e419543996fe7a36db2ed2babc40d4f3cdbc2fab87164ea2c3ff0e92690"
+    release_date: "2015-08"
+
+  - name: &centos_7_1 "centos-7.1"
+    description: "CentOS 7.1"
+    kind: disk
+    source: "https://cloud.centos.org/centos/7/images/CentOS-7-x86_64-GenericCloud-1503.qcow2c"
+    checksum: "sha256:1465fd924f6978467a5e4bd98ced42979d6ecd7161eaa0a2757060e907039b0f"
+    release_date: "2015-03"
+
+  - name: &centos_8_1 "centos-8.1"
+    description: "CentOS 8.1"
+    kind: disk
+    source: "https://cloud.centos.org/centos/8/x86_64/images/CentOS-8-GenericCloud-8.1.1911-20200113.3.x86_64.qcow2"
+    checksum: "sha256:e2cf1081645b1089f574918fb808b32d247169ec4ec1a13bca9e14a74df6530e"
+    release_date: "2020-01"
+
+  - name: &almalinux_8_4 "almalinux-8.4"
+    description: "AlmaLinux 8.4"
+    kind: disk
+    source: "https://repo.almalinux.org/vault/8.4/cloud/x86_64/images/AlmaLinux-8-GenericCloud-8.4-20210616.x86_64.qcow2"
+    checksum: "sha256:cb32f4171c8611701c1726df1abd17e7ab05299296d04a0e8e561fad9de612d0"
+    release_date: "2021-05"
+
+  - name: &almalinux_9_0 "almalinux-9.0"
+    description: "AlmaLinux 9.0"
+    kind: disk
+    source: "https://repo.almalinux.org/vault/9.0/cloud/x86_64/images/AlmaLinux-9-GenericCloud-9.0-20220527.x86_64.qcow2"
+    checksum: "sha256:e453dde3dac780c149932f39814e3371cb0b7fe3f758012b86ab6c7a51ec7a42"
+    release_date: "2022-05"
+
+  - name: &almalinux_10_0 "almalinux-10.0"
+    description: "AlmaLinux 10.0"
+    kind: disk
+    source: "https://repo.almalinux.org/vault/10.0/cloud/x86_64/images/AlmaLinux-10-GenericCloud-10.0-20250528.0.x86_64.qcow2"
+    checksum: "sha256:9c528c5895c7fb5fc906add749d48057dbba4a4258a708c224aa3ef60fda14bd"
+    release_date: "2025-05"
+
+  # Fedora: archive.fedoraproject.org answers scripts with a bot challenge, this mirror does not. A release that reaches its
+  # end of life moves below archive/
+  - name: &fedora_22 "fedora-22"
+    description: "Fedora 22"
+    kind: disk
+    source: "https://pubmirror2.math.uh.edu/fedora-buffet/archive/fedora/linux/releases/22/Cloud/x86_64/Images/Fedora-Cloud-Base-22-20150521.x86_64.qcow2"
+    checksum: "sha256:a5d6da626667e21f7de04202c8da5396c0fc7e26872d016f3065f1110cff7962"
+    release_date: "2015-05"
+
+  - name: &fedora_25 "fedora-25"
+    description: "Fedora 25"
+    kind: disk
+    source: "https://pubmirror2.math.uh.edu/fedora-buffet/archive/fedora/linux/releases/25/CloudImages/x86_64/images/Fedora-Cloud-Base-25-1.3.x86_64.qcow2"
+    checksum: "sha256:4942be57a97c7e6f9f420ba29555776c79ed49c603d7cabb0394bb1a790eb336"
+    release_date: "2016-11"
+
+  - name: &fedora_28 "fedora-28"
+    description: "Fedora 28"
+    kind: disk
+    source: "https://pubmirror2.math.uh.edu/fedora-buffet/archive/fedora/linux/releases/28/Cloud/x86_64/images/Fedora-Cloud-Base-28-1.1.x86_64.qcow2"
+    checksum: "sha256:d987209719fadaf81b8bff85c5d3590a1d3dac6357e4838fde8357086c49b5b4"
+    release_date: "2018-05"
+
+  - name: &fedora_31 "fedora-31"
+    description: "Fedora 31"
+    kind: disk
+    source: "https://pubmirror2.math.uh.edu/fedora-buffet/archive/fedora/linux/releases/31/Cloud/x86_64/images/Fedora-Cloud-Base-31-1.9.x86_64.qcow2"
+    checksum: "sha256:e3c1b309d9203604922d6e255c2c5d098a309c2d46215d8fc026954f3c5c27a0"
+    release_date: "2019-10"
+
+  - name: &fedora_34 "fedora-34"
+    description: "Fedora 34"
+    kind: disk
+    source: "https://pubmirror2.math.uh.edu/fedora-buffet/archive/fedora/linux/releases/34/Cloud/x86_64/images/Fedora-Cloud-Base-34-1.2.x86_64.qcow2"
+    checksum: "sha256:b9b621b26725ba95442d9a56cbaa054784e0779a9522ec6eafff07c6e6f717ea"
+    release_date: "2021-04"
+
+  - name: &fedora_37 "fedora-37"
+    description: "Fedora 37"
+    kind: disk
+    source: "https://pubmirror2.math.uh.edu/fedora-buffet/archive/fedora/linux/releases/37/Cloud/x86_64/images/Fedora-Cloud-Base-37-1.7.x86_64.qcow2"
+    checksum: "sha256:b5b9bec91eee65489a5745f6ee620573b23337cbb1eb4501ce200b157a01f3a0"
+    release_date: "2022-11"
+
+  - name: &fedora_40 "fedora-40"
+    description: "Fedora 40"
+    kind: disk
+    source: "https://pubmirror2.math.uh.edu/fedora-buffet/archive/fedora/linux/releases/40/Cloud/x86_64/images/Fedora-Cloud-Base-Generic.x86_64-40-1.14.qcow2"
+    checksum: "sha256:ac58f3c35b73272d5986fa6d3bc44fd246b45df4c334e99a07b3bbd00684adee"
+    release_date: "2024-04"
+
+  - name: &fedora_43 "fedora-43"
+    description: "Fedora 43"
+    kind: disk
+    source: "https://pubmirror2.math.uh.edu/fedora-buffet/fedora/linux/releases/43/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-43-1.6.x86_64.qcow2"
+    checksum: "sha256:846574c8a97cd2d8dc1f231062d73107cc85cbbbda56335e264a46e3a6c8ab2f"
+    release_date: "2025-10"
+
+  - name: &fedora_45 "fedora-45"
+    description: "Fedora 45"
+    kind: disk
+    source: "https://pubmirror2.math.uh.edu/fedora-buffet/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2"
+    checksum: "sha256:50bdc5e70f6a24f540932d15411c1c6ae9fcfa40fb990d876d83c5cc823b2ad0"
+    release_date: "2026-10"
+
+  # openSUSE Leap: only the last build of each release is kept, so the packages are newer than the release, and the URL of a
+  # supported release dies with the next build. No image of 42.3 is published any more
+  - name: &opensuse_leap_15_0 "opensuse-leap-15.0"
+    description: "openSUSE Leap 15.0, image of 2019-09"
+    kind: disk
+    source: "https://download.opensuse.org/distribution/leap/15.0/jeos/openSUSE-Leap-15.0-JeOS.x86_64-15.0.1-OpenStack-Cloud-Snapshot21.14.qcow2"
+    checksum: "sha256:b00395f5e929b391015231e81587f1e1fa605b620760c24b60c648597fd62596"
+    release_date: "2018-05"
+
+  - name: &opensuse_leap_15_3 "opensuse-leap-15.3"
+    description: "openSUSE Leap 15.3, image of 2022-11"
+    kind: disk
+    source: "https://download.opensuse.org/distribution/leap/15.3/appliances/openSUSE-Leap-15.3-JeOS.x86_64-15.3-OpenStack-Cloud-Build10.25.qcow2"
+    checksum: "sha256:201ca763cfd87cff218d0cdd723283ba20827f60900c4a36bc39215b3a9251f1"
+    release_date: "2021-06"
+
+  - name: &opensuse_leap_15_6 "opensuse-leap-15.6"
+    description: "openSUSE Leap 15.6, image of 2026-05"
+    kind: disk
+    source: "https://download.opensuse.org/distribution/leap/15.6/appliances/openSUSE-Leap-15.6-Minimal-VM.x86_64-15.6.0-Cloud-Build19.146.qcow2"
+    checksum: "sha256:0a5720416d423f98aacaa793a57d56ec045e3dd25cd88713952660ad00da53bd"
+    release_date: "2024-06"
+
+  - name: &opensuse_leap_16_0 "opensuse-leap-16.0"
+    description: "openSUSE Leap 16.0, image of 2026-12"
+    kind: disk
+    source: "https://download.opensuse.org/distribution/leap/16.0/appliances/Leap-16.0-Minimal-VM.x86_64-Cloud-Build18.126.qcow2"
+    checksum: "sha256:9a019f9a1204b1eac8c0779dae5e0ee7a697238cfafd1833325e467e60da3e8b"
+    release_date: "2025-10"
+
 branches:
   debian:
+    - *debian_8
+    - *debian_9
+    - *debian_10
     - *debian_11
     - *debian_12
+    - *debian_13
+
+  ubuntu-cloud:
+    - *ubuntu_cloud_14_04
+    - *ubuntu_cloud_16_04
+    - *ubuntu_cloud_18_04
+    - *ubuntu_cloud_20_04
+    - *ubuntu_cloud_22_04
+    - *ubuntu_cloud_24_04
+    - *ubuntu_cloud_26_04
+
+  centos-almalinux:
+    - *centos_6_7
+    - *centos_7_1
+    - *centos_8_1
+    - *almalinux_8_4
+    - *almalinux_9_0
+    - *almalinux_10_0
+
+  fedora:
+    - *fedora_22
+    - *fedora_25
+    - *fedora_28
+    - *fedora_31
+    - *fedora_34
+    - *fedora_37
+    - *fedora_40
+    - *fedora_43
+    - *fedora_45
+
+  opensuse-leap:
+    - *opensuse_leap_15_0
+    - *opensuse_leap_15_3
+    - *opensuse_leap_15_6
+    - *opensuse_leap_16_0
 
   windows:
     # Box images (pre-built, no build_config needed)
