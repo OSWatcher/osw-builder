@@ -5,7 +5,7 @@ from importlib.metadata import entry_points
 
 import pytest
 
-from plugins.plugins import EXTRACTORS, MANIFESTS
+from plugins.plugins import EXTRACTORS, MANIFESTS, ON_DEMAND
 
 WINREG = """
 {
@@ -103,9 +103,19 @@ PE = """
   ]
 }
 """
+STRINGS = """
+{
+  "name": "strings",
+  "version": 1,
+  "kinds": {"BinString": {"props": {"text": {"type": "string"}}}},
+  "edges": [{"from": "Blob", "rel": "HAS_STRING", "to": "BinString", "display": "table", "title": "Strings"}]
+}
+"""
 
 
-@pytest.mark.parametrize("expected", [WINREG, SYMBOLS, ELF, PE], ids=["winreg", "symbols", "elf", "pe"])
+@pytest.mark.parametrize(
+    "expected", [WINREG, SYMBOLS, ELF, PE, STRINGS], ids=["winreg", "symbols", "elf", "pe", "strings"]
+)
 def test_manifest_is_the_normative_one(expected):
     document = json.loads(expected)
     (manifest,) = [m for m in MANIFESTS if m.name == document["name"]]
@@ -114,7 +124,7 @@ def test_manifest_is_the_normative_one(expected):
 
 def test_extractors_with_the_same_name_have_the_same_manifest():
     """The manifests are stored by name: the last one would win"""
-    assert all(extractor.manifest in MANIFESTS for extractor in EXTRACTORS)
+    assert all(extractor.manifest in MANIFESTS for extractor in EXTRACTORS + ON_DEMAND)
 
 
 def test_labels_belong_to_one_manifest():
