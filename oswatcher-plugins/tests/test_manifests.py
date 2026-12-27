@@ -40,9 +40,72 @@ SYMBOLS = """
   ]
 }
 """
+ELF = """
+{
+  "name": "elf",
+  "version": 1,
+  "kinds": {
+    "Elf": {"props": {
+      "type": {"type": "string"}, "machine": {"type": "string"}, "pie": {"type": "int"}, "relro": {"type": "string"},
+      "canary": {"type": "int"}, "nx": {"type": "int"}, "fortified": {"type": "int"}, "cet_ibt": {"type": "int"},
+      "cet_shstk": {"type": "int"}, "rpath": {"type": "string"}, "runpath": {"type": "string"},
+      "interp": {"type": "string"}, "build_id": {"type": "string"}, "comment": {"type": "string"},
+      "ifunc": {"type": "int"}, "init_array": {"type": "int"}, "text_size": {"type": "int"},
+      "bss_size": {"type": "int"}, "stripped": {"type": "int"}
+    }},
+    "ElfNeeded": {"props": {"lib": {"type": "string"}}},
+    "ElfImport": {"props": {"symbol": {"type": "string"}, "version": {"type": "string"}}},
+    "ElfExport": {"props": {
+      "symbol": {"type": "string"}, "version": {"type": "string"}, "type": {"type": "string"}
+    }},
+    "ElfSection": {"props": {"size": {"type": "int"}, "flags": {"type": "string"}}}
+  },
+  "edges": [
+    {"from": "Blob", "rel": "HAS_ELF", "to": "Elf", "display": "tree", "title": "ELF"},
+    {"from": "Elf", "rel": "HAS_NEEDED", "to": "ElfNeeded"},
+    {"from": "Elf", "rel": "HAS_IMPORT", "to": "ElfImport"},
+    {"from": "Elf", "rel": "HAS_EXPORT", "to": "ElfExport"},
+    {"from": "Elf", "rel": "HAS_SECTION", "to": "ElfSection"}
+  ]
+}
+"""
+PE = """
+{
+  "name": "pe",
+  "version": 1,
+  "kinds": {
+    "Pe": {"props": {
+      "machine": {"type": "string"}, "subsystem": {"type": "string"}, "dll": {"type": "int"},
+      "dynamic_base": {"type": "int"}, "high_entropy_va": {"type": "int"}, "nx_compat": {"type": "int"},
+      "guard_cf": {"type": "int"}, "force_integrity": {"type": "int"}, "appcontainer": {"type": "int"},
+      "no_seh": {"type": "int"}, "safe_seh": {"type": "int"}, "gs": {"type": "int"}, "cet_compat": {"type": "int"},
+      "guard_flags": {"type": "string", "format": "hex"}, "linker_version": {"type": "string"},
+      "timestamp": {"type": "int"}, "pdb_name": {"type": "string"}, "signed": {"type": "int"},
+      "signer": {"type": "string"}, "file_version": {"type": "string"}, "original_filename": {"type": "string"},
+      "company": {"type": "string"}
+    }},
+    "PeImport": {"props": {"dll": {"type": "string"}, "function": {"type": "string"}, "delay": {"type": "int"}}},
+    "PeExport": {"props": {
+      "function": {"type": "string"}, "ordinal": {"type": "int"}, "forwarder": {"type": "string"}
+    }},
+    "PeSection": {"props": {
+      "size": {"type": "int"}, "virtual_size": {"type": "int"},
+      "characteristics": {"type": "string", "format": "hex"}
+    }},
+    "PeRichEntry": {"props": {"product": {"type": "int"}, "build": {"type": "int"}, "count": {"type": "int"}}}
+  },
+  "edges": [
+    {"from": "Blob", "rel": "HAS_PE", "to": "Pe", "display": "tree", "title": "PE"},
+    {"from": "Pe", "rel": "HAS_IMPORT", "to": "PeImport"},
+    {"from": "Pe", "rel": "HAS_EXPORT", "to": "PeExport"},
+    {"from": "Pe", "rel": "HAS_SECTION", "to": "PeSection"},
+    {"from": "Pe", "rel": "HAS_RICH_ENTRY", "to": "PeRichEntry"}
+  ]
+}
+"""
 
 
-@pytest.mark.parametrize("expected", [WINREG, SYMBOLS], ids=["winreg", "symbols"])
+@pytest.mark.parametrize("expected", [WINREG, SYMBOLS, ELF, PE], ids=["winreg", "symbols", "elf", "pe"])
 def test_manifest_is_the_normative_one(expected):
     document = json.loads(expected)
     (manifest,) = [m for m in MANIFESTS if m.name == document["name"]]
@@ -52,6 +115,13 @@ def test_manifest_is_the_normative_one(expected):
 def test_extractors_with_the_same_name_have_the_same_manifest():
     """The manifests are stored by name: the last one would win"""
     assert all(extractor.manifest in MANIFESTS for extractor in EXTRACTORS)
+
+
+def test_labels_belong_to_one_manifest():
+    """They are global in the graph, like the relationship types of the entry points"""
+    labels = [kind for manifest in MANIFESTS for kind in manifest.kinds]
+    rels = [edge.rel for manifest in MANIFESTS for edge in manifest.entry_points]
+    assert len(labels) == len(set(labels)) and len(rels) == len(set(rels))
 
 
 def test_manifests_are_published_for_fsck():

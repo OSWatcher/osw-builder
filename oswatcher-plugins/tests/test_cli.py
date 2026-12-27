@@ -21,7 +21,8 @@ def test_all_extractors_run_by_default():
     assert result.exit_code == 0
     commit, extractors, force, retry_unavailable = call.args
     assert commit == "commit"
-    assert [e.manifest.name for e in extractors] == ["filetype", "winreg", "symbols", "symbols", "syscalls"]
+    names = [e.manifest.name for e in extractors]
+    assert names == ["filetype", "winreg", "symbols", "symbols", "syscalls", "elf", "pe"]
     assert not force and not retry_unavailable
 
 

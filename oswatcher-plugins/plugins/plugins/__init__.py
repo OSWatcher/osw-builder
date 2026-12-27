@@ -5,8 +5,10 @@ from typing import Tuple
 
 from neogit.resource import Extractor
 
+from .elf import ElfExtractor
 from .filetype import FileTypeExtractor
 from .linux_symbols import LinuxSymbolsExtractor
+from .pe import PeExtractor
 from .registry import WinRegExtractor
 from .symbols import SymbolsExtractor
 from .syscalls import SyscallsExtractor
@@ -18,6 +20,8 @@ EXTRACTORS: Tuple[Extractor, ...] = (
     SymbolsExtractor(),
     LinuxSymbolsExtractor(),
     SyscallsExtractor(),
+    ElfExtractor(),
+    PeExtractor(),
 )
 
 # published to neogit in the entry point group neogit.manifests
