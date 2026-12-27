@@ -11,7 +11,7 @@ on:
         type: string
         required: false
         default: ''
-        description: 'Comma-separated list of plugins to force rerun (e.g., "symbols" or "symbols,winreg")'
+        description: 'Comma-separated list of extractors to run again on every file (filetype, winreg, symbols, syscalls)'
 
 jobs:
   build_matrix:
@@ -89,35 +89,12 @@ jobs:
         with:
           minio_secret: ${{ secrets.MINIO_ADMIN_PASSWD }}
 
-      # Plugins must run sequentially: symbols depends on filetype (MIME type filtering)
-      - name: Run filetype plugin
+      - name: Run the extractors
+        env:
+          COMMIT: ${{ matrix.commit.hash }}
+          FORCED: ${{ inputs.force_plugins }}
         run: |
-          FORCE_FLAG=""
-          if [[ ",${{ inputs.force_plugins }}," == *",filetype,"* ]]; then
-            FORCE_FLAG="--force"
+          if [ -n "$FORCED" ]; then
+            poetry run runner extract --force "$COMMIT" ${FORCED//,/ }
           fi
-          poetry run runner $FORCE_FLAG ${{ matrix.commit.hash }} filetype
-
-      - name: Run winreg plugin
-        run: |
-          FORCE_FLAG=""
-          if [[ ",${{ inputs.force_plugins }}," == *",winreg,"* ]]; then
-            FORCE_FLAG="--force"
-          fi
-          poetry run runner $FORCE_FLAG ${{ matrix.commit.hash }} winreg
-
-      - name: Run symbols plugin
-        run: |
-          FORCE_FLAG=""
-          if [[ ",${{ inputs.force_plugins }}," == *",symbols,"* ]]; then
-            FORCE_FLAG="--force"
-          fi
-          poetry run runner $FORCE_FLAG ${{ matrix.commit.hash }} symbols
-
-      - name: Run linux_symbols plugin
-        run: |
-          FORCE_FLAG=""
-          if [[ ",${{ inputs.force_plugins }}," == *",linux_symbols,"* ]]; then
-            FORCE_FLAG="--force"
-          fi
-          poetry run runner $FORCE_FLAG ${{ matrix.commit.hash }} linux_symbols
+          poetry run runner extract "$COMMIT"

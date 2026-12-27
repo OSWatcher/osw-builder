@@ -22,7 +22,7 @@ on:
         type: string
         required: false
         default: ""
-        description: 'Comma-separated list of plugins to force rerun (e.g., "symbols" or "symbols,winreg")'
+        description: 'Comma-separated list of extractors to run again on every file (filetype, winreg, symbols, syscalls)'
 
 jobs:
   build_matrix:

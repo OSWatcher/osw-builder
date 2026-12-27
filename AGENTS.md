@@ -41,10 +41,9 @@ Expect one to two hours, mostly unattended. `<os_name>` is a `name:` in
   branch named after the OS. `--before` takes a commit **name**, not a hash.
 - Logs: `packer-build.log` and `vagrant.log` in the current directory.
 
-Captures contain only files. Registry, symbols and MIME types come from
+Captures contain only files. Registry, symbols, syscalls and MIME types come from
 [`../oswatcher-plugins/AGENTS.md`](../oswatcher-plugins/AGENTS.md) (repo `OSWatcher/oswatcher-plugins`),
-installed here as `poetry run runner`. Run them on each commit in this order: `filetype`, `winreg`,
-`symbols`, `linux_symbols`.
+installed here: run `poetry run runner extract <commit_hash>` on each commit.
 
 ## Settings
 
@@ -101,9 +100,9 @@ Tests are in `tests/` and next to the code (`test_*.py`).
 
 | File | Role |
 |---|---|
-| `branch.yml` | The only manual entry point: captures every image of a branch, newest first, then runs the plugins |
+| `branch.yml` | The only manual entry point: captures every image of a branch, newest first, then runs the extractors |
 | `capture_os.yml` | Reusable: one image, on a self-hosted runner |
-| `plugins.yml` | Reusable: the plugins on every commit of a branch |
+| `plugins.yml` | Reusable: `runner extract` on every commit of a branch |
 | `ci.yml` | `fmt-check`, `lint`, `typecheck`, and unit tests in Docker |
 | `deploy.yml` | Pushes `ghcr.io/oswatcher/builder:latest` from `master`. The Compose stack does not use it |
 | `docs.yml` | Publishes the Sphinx site |
