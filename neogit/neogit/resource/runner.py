@@ -5,6 +5,7 @@
 
 import logging
 from contextlib import contextmanager
+from itertools import groupby
 from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
 from typing import Callable, Dict, Iterator, List, Optional, Sequence, Tuple
@@ -51,13 +52,20 @@ class Report:
     failed: Dict[PurePosixPath, Exception] = field(factory=dict)
 
 
+def _by_mime_type(extractor: Extractor) -> bool:
+    return bool(extractor.select.mime_types)
+
+
 def _select(
     driver: Driver, tree_hash: str, extractors: Sequence[Extractor]
 ) -> List[Dict[str, Tuple[PurePosixPath, Optional[int]]]]:
-    """For each extractor, the path and the run record of the blobs it selects, by blob hash"""
+    """For each extractor, the path and the run record of the blobs it selects, by blob hash
+
+    Either all the extractors select by MIME type, or none.
+    """
     selected: List[Dict[str, Tuple[PurePosixPath, Optional[int]]]] = [{} for _ in extractors]
     props = [e.manifest.run_record for e in extractors]
-    with_mime_types = any(e.select.mime_types for e in extractors)
+    with_mime_types = _by_mime_type(extractors[0])
     with driver.session() as session:
         for names, blob_hash, mime_types, records in iter_blobs(session, tree_hash, props, with_mime_types):
             path = PurePosixPath("/", *names)
@@ -80,6 +88,7 @@ def extract_tree(
     """Run each extractor on the blobs of a tree that it selects and that have no run record of its version
 
     Extractors that share a manifest share their run records: they must not select the same blobs.
+    The ones that select by MIME type run last: another one finds these types.
     A blob that fails does not stop the others. A database error does.
 
     Args:
@@ -93,8 +102,14 @@ def extract_tree(
         if any(e.from_kind != BLOB for e in extractor.manifest.entry_points):
             raise ValueError(f"{extractor.manifest.name}: only a {BLOB} can be extracted")
         register(driver, extractor.manifest)
+
+    def selections():
+        for _, group in groupby(sorted(extractors, key=_by_mime_type), key=_by_mime_type):
+            group = list(group)
+            yield from zip(group, _select(driver, tree_hash, group))
+
     reports: Dict[str, Report] = {}
-    for extractor, blobs in zip(extractors, _select(driver, tree_hash, extractors)):
+    for extractor, blobs in selections():
         manifest = extractor.manifest
         report = reports.setdefault(manifest.name, Report())
         done = () if force else (manifest.version,) if retry_unavailable else (manifest.version, -manifest.version)

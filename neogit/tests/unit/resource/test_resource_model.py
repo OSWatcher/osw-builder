@@ -85,6 +85,11 @@ def test_manifest_json_round_trip():
     assert Manifest.from_json(manifest.to_json()) == manifest
 
 
+def test_an_entry_point_without_display_is_an_attribute():
+    manifest = Manifest("a", 1, {"A": {}}, (Edge("Blob", "HAS_A", "A"),))
+    assert Manifest.from_json(manifest.to_json()).entry_points == (Edge("Blob", "HAS_A", "A"),)
+
+
 ENTRY = Edge("Blob", "HAS_A", "A", "tree", "As")
 
 
@@ -96,8 +101,9 @@ ENTRY = Edge("Blob", "HAS_A", "A", "tree", "As")
         ({"kinds": {"A": {"hash": Prop("string")}}}, "reserved"),
         ({"kinds": {"A": {}, "B`) DELETE n //": {}}}, "identifier"),
         ({"edges": (ENTRY, Edge("A", "HAS_B", "B"))}, "unknown kind B"),
-        ({"edges": (ENTRY, Edge("A", "HAS_A", "A", "tree", "As"))}, "only them"),
-        ({"edges": (Edge("Blob", "HAS_A", "A"),)}, "only them"),
+        ({"edges": (ENTRY, Edge("A", "HAS_A", "A", "tree", "As"))}, "only entry points"),
+        ({"edges": (Edge("Blob", "HAS_A", "A", display="tree"),)}, "with a title"),
+        ({"edges": (Edge("Blob", "HAS_A", "A", title="As"),)}, "with a title"),
         ({"edges": (Edge("Blob", "HAS A", "A", "tree", "As"),)}, "identifier"),
         ({"edges": (ENTRY, Edge("Blob", "ALSO_A", "A", "tree", "As"))}, "more than one edge"),
         ({"edges": (Edge("A", "HAS_A", "A"),)}, "no entry point"),

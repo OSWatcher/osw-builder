@@ -4,7 +4,18 @@ from pathlib import PurePosixPath
 import pytest
 from attrs import evolve
 
-from neogit.resource import FILESYSTEM, Item, Manifest, Select, Unavailable, register, store, stored_manifests
+from neogit.resource import (
+    FILESYSTEM,
+    Edge,
+    Item,
+    Manifest,
+    Prop,
+    Select,
+    Unavailable,
+    register,
+    store,
+    stored_manifests,
+)
 from neogit.service import Neogit
 from neogit.testing.corpus import build_corpus, export_cypher, load_cypher
 from neogit.testing.ini import IniExtractor
@@ -166,6 +177,25 @@ def test_select_by_mime_type(neogit, release):
     spy.select = Select(mime_types=("text/x-ini",))
     neogit.extract(release, [spy])
     assert spy.paths == ["/b.INI"]
+
+
+class Mime:
+    """Finds the MIME type of the ini files"""
+
+    manifest = Manifest(
+        "mime", 1, {"MimeType": {"mime": Prop("string")}}, edges=(Edge("Blob", "HAS_MIME_TYPE", "MimeType"),)
+    )
+    select = IniExtractor.select
+
+    def extract(self, src):
+        yield Item("MimeType", "mime", {"mime": "text/x-ini"})
+
+
+def test_select_by_a_mime_type_found_in_the_same_run(neogit, release):
+    spy = Spy()
+    spy.select = Select(mime_types=("text/x-ini",))
+    reports = neogit.extract(release, [spy, Mime()])
+    assert reports["mime"].extracted == reports["ini"].extracted == 2
 
 
 def test_unknown_commit_is_an_error(neogit, release):

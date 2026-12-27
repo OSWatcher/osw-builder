@@ -86,7 +86,10 @@ class Prop:
 
 @frozen
 class Edge:
-    """An allowed (from_kind)-[rel]->(to_kind). Entry points, and only them, have a display and a title"""
+    """An allowed (from_kind)-[rel]->(to_kind)
+
+    Only entry points have a display and a title. One without them is an attribute of the node, not something to browse.
+    """
 
     from_kind: str
     rel: str
@@ -132,9 +135,8 @@ class Manifest:
             _check_identifiers(edge.from_kind, edge.rel, edge.to_kind)
             if edge.to_kind not in self.kinds:
                 raise ValueError(f"{self.name}: edge to unknown kind {edge.to_kind}")
-            entry_point = edge.from_kind not in self.kinds
-            if entry_point != bool(edge.display) or entry_point != bool(edge.title):
-                raise ValueError(f"{self.name}: entry points, and only them, have a display and a title: {edge}")
+            if bool(edge.display) != bool(edge.title) or (edge.display and edge.from_kind in self.kinds):
+                raise ValueError(f"{self.name}: only entry points have a display, with a title: {edge}")
         if len(self._rels) != len(self.edges):
             raise ValueError(f"{self.name}: more than one edge between the same two kinds")
         if not self.entry_points:
