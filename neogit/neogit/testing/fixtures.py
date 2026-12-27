@@ -171,7 +171,7 @@ def start_neo4j_db(pytestconfig):
     neomodel_db.set_connection(settings.neo4j.url_full)
     yield cont_name
     if not pytestconfig.getoption("persistdb"):
-        cmdline = ["docker", "rm", "--force", cont_name]
+        cmdline = ["docker", "rm", "--force", "--volumes", cont_name]
         subprocess.check_call(cmdline)
 
 
@@ -354,7 +354,7 @@ def minio_db(pytestconfig):
     settings.object.secure = secure
     yield
     if not pytestconfig.getoption("persistdb"):
-        cmdline = ["docker", "rm", "--force", cont_name]
+        cmdline = ["docker", "rm", "--force", "--volumes", cont_name]
         subprocess.check_call(cmdline)
 
 
