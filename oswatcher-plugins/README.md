@@ -20,11 +20,14 @@ poetry install
 | `winreg` | System registry hives of Windows | Keys and values |
 | `symbols` | Windows kernel and main system DLLs, Ubuntu kernels | Symbols and type layouts, from the published debug symbols |
 | `syscalls` | Linux x86-64 kernels | Syscall table |
+| `elf` | ELF executables and shared objects | Hardening flags, toolchain, needed libraries, imports, exports, sections |
+| `pe` | PE files with code | Hardening flags, toolchain, signature, version, imports, exports, sections |
+| `strings` | The same as `elf` and `pe` | Strings of the read-only data. Only runs when named |
 
 ## Usage
 
 ```bash
-runner extract <commit_hash>                   # all the extractors
+runner extract <commit_hash>                   # all the extractors except strings
 runner extract <commit_hash> winreg symbols    # some of them
 ```
 

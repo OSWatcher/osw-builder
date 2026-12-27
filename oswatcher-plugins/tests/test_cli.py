@@ -16,12 +16,13 @@ def run(*args, reports=None):
     return result, neogit.return_value.extract.call_args
 
 
-def test_all_extractors_run_by_default():
+def test_all_extractors_but_strings_run_by_default():
     result, call = run("extract", "commit")
     assert result.exit_code == 0
     commit, extractors, force, retry_unavailable = call.args
     assert commit == "commit"
-    assert [e.manifest.name for e in extractors] == ["filetype", "winreg", "symbols", "symbols", "syscalls"]
+    names = [e.manifest.name for e in extractors]
+    assert names == ["filetype", "winreg", "symbols", "symbols", "syscalls", "elf", "pe"]
     assert not force and not retry_unavailable
 
 
@@ -30,6 +31,11 @@ def test_some_extractors_and_the_flags():
     _, extractors, force, retry_unavailable = call.args
     assert [e.manifest.name for e in extractors] == ["filetype", "syscalls"]
     assert force and retry_unavailable
+
+
+def test_strings_run_when_named():
+    _, call = run("extract", "commit", "strings")
+    assert [e.manifest.name for e in call.args[1]] == ["strings"]
 
 
 def test_unknown_extractor_is_an_error():

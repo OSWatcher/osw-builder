@@ -9,7 +9,7 @@ import click
 from neogit.service import Neogit
 
 from plugins.migrate import migrate as migrate_graph
-from plugins.plugins import EXTRACTORS, MANIFESTS
+from plugins.plugins import EXTRACTORS, MANIFESTS, ON_DEMAND
 
 
 def post_mortem(f):
@@ -47,11 +47,11 @@ def runner():
 @click.argument("extractors", nargs=-1, type=click.Choice([m.name for m in MANIFESTS], case_sensitive=False))
 @post_mortem
 def extract(debug: bool, force: bool, retry_unavailable: bool, commit_hash: str, extractors):
-    """Run extractors on a commit. All of them by default
+    """Run extractors on a commit. All of them by default, except strings, which only runs when named
 
     The exit status is 1 if a file failed. The next run tries it again.
     """
-    selected = [e for e in EXTRACTORS if not extractors or e.manifest.name in extractors]
+    selected = [e for e in EXTRACTORS + ON_DEMAND if e.manifest.name in extractors] if extractors else EXTRACTORS
     reports = Neogit(debug=debug).extract(commit_hash, selected, force, retry_unavailable)
     for name, report in reports.items():
         click.echo(
