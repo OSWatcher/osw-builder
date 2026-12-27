@@ -59,7 +59,7 @@ def test_check_exception(fs):
     # get object should raise that the object cannot be found
     mock_fake_ts_object_storage = Mock()
     mock_fake_ts_object_storage.instance.get_object.side_effect = ObjectDoesNotExistError()
-    mock_fake_ts_object_storage.instance.upload_object_via_stream.side_effect = ConnectionError("Connection Error !")
+    mock_fake_ts_object_storage.instance.upload_object.side_effect = ConnectionError("Connection Error !")
     # act
     uploader = ObjectUploader(mock_fake_ts_object_storage)
     uploader.submit(object_to_upload.filepath, object_to_upload.hash)
