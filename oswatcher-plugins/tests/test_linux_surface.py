@@ -22,6 +22,7 @@ FILES = [
     (DbusExtractor(), "/usr/share/dbus-1/system-services/org.freedesktop.hostname1.service"),
     (DbusExtractor(), "/etc/dbus-1/system.d/hal.conf"),
     (SystemdExtractor(), "/usr/lib/systemd/system/cloud-init-hotplugd.service"),
+    (DbusExtractor(), "/etc/dbus-1/system.conf"),
 ]
 
 
@@ -55,6 +56,7 @@ def test_selected_deterministic_and_allowed_by_the_manifest(extractor, path):
         (PolkitExtractor(), "/usr/share/polkit-1/rules.d/50-default.rules"),
         # the session bus
         (DbusExtractor(), "/usr/share/dbus-1/services/org.freedesktop.portal.Desktop.service"),
+        (DbusExtractor(), "/usr/share/dbus-1/session.conf"),
         (SystemdExtractor(), "/usr/lib/systemd/user/dbus.service"),
         (SystemdExtractor(), "/etc/systemd/system/ssh.service.d/override.conf"),
     ],
@@ -152,9 +154,30 @@ def test_dbus_policy():
     assert list(policies) == ["user=haldaemon", "user=root", "default", "at_console=true", "user=0"]
     rule = "allow receive_interface=org.freedesktop.Hal.Manager receive_sender=org.freedesktop.Hal"
     # the file has two default policies
-    assert policies["default"][rule] == {"rule": rule, "effect": "allow", "receive_sender": "org.freedesktop.Hal"}
-    assert policies["default"]["deny send_interface=org.freedesktop.Hal.Device.Volume"]["effect"] == "deny"
+    assert policies["default"][rule] == {
+        "rule": rule,
+        "position": 2,
+        "effect": "allow",
+        "receive_sender": "org.freedesktop.Hal",
+    }
+    # the second one denies what the first one allows
+    volume = "send_interface=org.freedesktop.Hal.Device.Volume"
+    assert policies["default"][f"allow {volume}"]["position"] < policies["default"][f"deny {volume}"]["position"]
     assert policies["user=root"]["allow own=org.freedesktop.Hal"]["own"] == "org.freedesktop.Hal"
+
+
+def test_dbus_main_configuration():
+    policies = extract(*FILES[8])
+    assert list(policies) == ["default"]
+    rules = policies["default"]
+    assert (rules["deny own=*"]["position"], rules["allow user=*"]["position"]) == (2, 3)
+    assert sorted(rule["position"] for rule in rules.values()) == list(range(10))
+
+
+def test_a_repeated_dbus_rule_has_its_last_position(tmp_path):
+    text = "<busconfig><policy user='a'><allow own='b'/><deny own='b'/><allow own='b'/></policy></busconfig>"
+    rules = extract_text(tmp_path, DbusExtractor(), DBUS_PATH, text)["user=a"]
+    assert {name: rule["position"] for name, rule in rules.items()} == {"allow own=b": 2, "deny own=b": 1}
 
 
 def test_unit():

@@ -3,7 +3,8 @@
 
 """Services that D-Bus starts on the system bus, and who can talk to them"""
 
-from typing import Dict, Iterator
+from typing import Dict, Iterator, List
+from xml.etree.ElementTree import Element
 
 from neogit.resource import Edge, Item, Manifest, Prop, Select, Source, Unavailable
 
@@ -21,21 +22,25 @@ def parse_service(text: str) -> Iterator[Item]:
     yield Item("DbusService", props["bus_name"], props)
 
 
-def parse_policies(root) -> Iterator[Item]:
-    # shortcut: the order of the rules is lost, and the last one that matches wins. Add a property to compute who can
-    # do what
-    policies: Dict[str, Dict[str, Item]] = {}
+def parse_policies(root: Element) -> Iterator[Item]:
+    # the policies of a context add up: a file can have several
+    policies: Dict[str, List[Element]] = {}
     for policy in root.findall("policy"):
         name = " ".join(value if key == "context" else f"{key}={value}" for key, value in sorted(policy.items()))
         if not name:
             raise Unavailable("a policy has no context")
-        rules = policies.setdefault(name, {})
-        for element in policy:
-            if element.tag in ("allow", "deny"):
-                rule = " ".join([element.tag, *(f"{key}={value}" for key, value in sorted(element.items()))])
-                attributes = {key: element.attrib[key] for key in RULE_ATTRIBUTES if key in element.attrib}
-                rules[rule] = Item("DbusRule", rule, {"rule": rule, "effect": element.tag, **attributes})
-    for name, rules in policies.items():
+        policies.setdefault(name, []).extend(element for element in policy if element.tag in ("allow", "deny"))
+    for name, elements in policies.items():
+        # shortcut: the last rule that matches wins, but the position only orders the rules of one context in one file.
+        # Merge the files in the order of system.conf to compute who can do what
+        rules: Dict[str, Item] = {}
+        for position, element in enumerate(elements):
+            rule = " ".join([element.tag, *(f"{key}={value}" for key, value in sorted(element.items()))])
+            attributes = {key: element.attrib[key] for key in RULE_ATTRIBUTES if key in element.attrib}
+            # a repeated rule keeps its last position, the one that counts
+            rules[rule] = Item(
+                "DbusRule", rule, {"rule": rule, "position": position, "effect": element.tag, **attributes}
+            )
         yield Item("DbusPolicy", name, children=rules.values())
 
 
@@ -46,7 +51,12 @@ class DbusExtractor:
         kinds={
             "DbusService": {prop: Prop("string") for prop in SERVICE_KEYS.values()},
             "DbusPolicy": {},
-            "DbusRule": {name: Prop("string") for name in ("rule", "effect", *RULE_ATTRIBUTES)},
+            "DbusRule": {
+                "rule": Prop("string"),
+                "position": Prop("int"),
+                "effect": Prop("string"),
+                **{name: Prop("string") for name in RULE_ATTRIBUTES},
+            },
         },
         edges=(
             Edge("Blob", "HAS_DBUS_SERVICE", "DbusService", display="table", title="D-Bus system services"),
@@ -57,6 +67,8 @@ class DbusExtractor:
     select = Select(
         paths=(
             "/usr/share/dbus-1/system-services/*.service",
+            "/etc/dbus-1/system.conf",
+            "/usr/share/dbus-1/system.conf",
             "/etc/dbus-1/system.d/*.conf",
             "/usr/share/dbus-1/system.d/*.conf",
         )

@@ -192,7 +192,8 @@ A distribution blocks a module with `blacklist` (ignores its aliases), `install 
 
 ## dbus
 
-The system bus only.
+The system bus only: `dbus-1/system.conf` and `dbus-1/system.d/*.conf` in `/etc` and `/usr/share`, and
+`/usr/share/dbus-1/system-services/*.service`.
 
 | Relationship | `name` |
 |---|---|
@@ -205,10 +206,11 @@ The system bus only.
 | `DbusService` | `bus_name` | string | |
 | | `exec`, `user`, `systemd_service` | string | Can be absent |
 | `DbusRule` | `rule` | string | Same as the name |
+| | `position` | integer | Order of the rule among the ones of its `DbusPolicy`, from 0 |
 | | `effect` | string | `allow` or `deny` |
 | | `own`, `send_destination`, `send_interface`, `send_member`, `receive_sender` | string | Attributes of the rule |
 
-The order of the rules, which D-Bus depends on, is not stored.
+The last rule that matches wins. `position` orders the rules of one policy, not the ones of different files or policies.
 
 ## systemd
 
