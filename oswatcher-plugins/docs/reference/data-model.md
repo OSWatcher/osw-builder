@@ -153,3 +153,90 @@ The x86-64 syscalls of the kernels `/boot/vmlinuz-*`, from the upstream sources 
 | `Syscall` | `index` | integer | Number of the syscall |
 | | `entry_point` | string | Function of the kernel, `sys_newstat` for `stat` |
 | | `parameters` | string | JSON list of the C parameters. Absent if `include/linux/syscalls.h` does not declare the function |
+
+## elf
+
+The executables and shared objects. Relocatable objects (kernel modules) are skipped. A property that does not apply is
+absent. The flags are 0 or 1, and have the meaning of [checksec.py](https://github.com/Wenzel/checksec.py).
+
+| Relationship | `name` |
+|---|---|
+| `(Blob)-[:HAS_ELF]->(Elf)` | `elf` |
+| `(Elf)-[:HAS_NEEDED]->(ElfNeeded)` | Name of the library |
+| `(Elf)-[:HAS_IMPORT]->(ElfImport)`, `(Elf)-[:HAS_EXPORT]->(ElfExport)` | `symbol@VERSION`, or `symbol` without a version |
+| `(Elf)-[:HAS_SECTION]->(ElfSection)` | Name of the section. A second one with the same name is `name (2)` |
+
+| Node | Property | Type | Description |
+|---|---|---|---|
+| `Elf` | `type` | string | `exec` or `dyn` |
+| | `machine` | string | `x86_64`, `aarch64`, ... |
+| | `pie` | integer | Absent for a shared library |
+| | `relro` | string | `none`, `partial` or `full` |
+| | `canary`, `nx`, `stripped` | integer | Flags |
+| | `cet_ibt`, `cet_shstk` | integer | Flags, x86 only |
+| | `fortified` | integer | Number of imported `*_chk` functions |
+| | `rpath`, `runpath`, `interp`, `build_id` | string | |
+| | `comment` | string | The compilers, from `.comment`, separated by `; ` |
+| | `ifunc` | integer | Number of `GNU_IFUNC` symbols |
+| | `init_array` | integer | Number of constructors |
+| | `text_size`, `bss_size` | integer | Size of `.text` and `.bss` |
+| `ElfNeeded` | `lib` | string | |
+| `ElfImport` | `symbol`, `version` | string | |
+| `ElfExport` | `symbol`, `version` | string | |
+| | `type` | string | `func`, `object`, `ifunc`, `tls` or `notype` |
+| `ElfSection` | `size` | integer | |
+| | `flags` | string | The letters of `readelf -S` |
+
+## pe
+
+The files with an executable section: not the `.mui`, nor the DLLs that only forward to others. A property that does not
+apply is absent.
+
+| Relationship | `name` |
+|---|---|
+| `(Blob)-[:HAS_PE]->(Pe)` | `pe` |
+| `(Pe)-[:HAS_IMPORT]->(PeImport)` | `dll!function`, or `dll!#ordinal` |
+| `(Pe)-[:HAS_EXPORT]->(PeExport)` | Name of the function, or `#ordinal` |
+| `(Pe)-[:HAS_SECTION]->(PeSection)` | Name of the section |
+| `(Pe)-[:HAS_RICH_ENTRY]->(PeRichEntry)` | `<product>.<build>` |
+
+A second child with the same name and other properties is `name (2)`.
+
+| Node | Property | Type | Description |
+|---|---|---|---|
+| `Pe` | `machine`, `subsystem` | string | `amd64`, `windows_gui`, ... |
+| | `dll`, `dynamic_base`, `nx_compat`, `force_integrity`, `appcontainer`, `no_seh` | integer | Flags of the headers |
+| | `guard_cf` | integer | Control Flow Guard, and the ASLR it needs |
+| | `high_entropy_va` | integer | 64 bits only |
+| | `safe_seh` | integer | i386 only |
+| | `cet_compat` | integer | i386 and amd64 only |
+| | `gs` | integer | 1 with a security cookie |
+| | `guard_flags` | string | Hexadecimal, from the load configuration |
+| | `linker_version` | string | |
+| | `timestamp` | integer | Of the header. A hash in a reproducible build |
+| | `pdb_name` | string | As recorded by the linker: may be a full path |
+| | `signed` | integer | 1 with an embedded signature, which is not verified. Most Windows files are signed in a catalog instead |
+| | `signer` | string | Subject of the certificate that signed |
+| | `file_version` | string | The four numbers |
+| | `original_filename`, `company` | string | |
+| `PeImport` | `dll` | string | In lower case |
+| | `function` | string | |
+| | `delay` | integer | 1 if delay-loaded |
+| `PeExport` | `function`, `forwarder` | string | |
+| | `ordinal` | integer | |
+| `PeSection` | `size`, `virtual_size` | integer | |
+| | `characteristics` | string | Hexadecimal |
+| `PeRichEntry` | `product`, `build`, `count` | integer | |
+
+## strings
+
+Only stored by `runner extract <commit> strings`. The runs of at least 6 printable ASCII characters in `.rodata*` (ELF) or
+`.rdata` (PE, there in UTF-16 too).
+
+| Relationship | `name` |
+|---|---|
+| `(Blob)-[:HAS_STRING]->(BinString)` | The string |
+
+| Node | Property | Type | Description |
+|---|---|---|---|
+| `BinString` | `text` | string | The string. After 200 characters, `~` and the start of its SHA-256 replace the rest |
