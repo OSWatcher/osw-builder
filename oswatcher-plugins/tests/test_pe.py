@@ -116,6 +116,16 @@ def test_pdb_name_that_is_not_utf8_and_unknown_machine(tmp_path):
     assert pe.props["machine"] == "0x5064"
 
 
+def test_signature_that_lief_cannot_read(tmp_path):
+    image = bytearray(GOLDEN.read_bytes())
+    signature = struct.pack("<IHH", 16, 0x200, 2) + bytes(8)
+    struct.pack_into("<II", image, DATA_DIRECTORIES + 4 * 8, len(image), len(signature))
+    (tmp_path / "file").write_bytes(image + signature)
+    (pe,) = extract(tmp_path / "file")
+    assert pe.props["signed"] == 1
+    assert "signer" not in pe.props
+
+
 def test_pdb_2(tmp_path):
     image = bytearray(GOLDEN.read_bytes())
     start = image.index(b"RSDS")
