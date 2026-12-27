@@ -112,7 +112,16 @@ def _pdb_name(pe, data: bytes) -> Optional[str]:
     return None
 
 
+def _is_signed(pe, data: bytes) -> bool:
+    # not has_signatures: it is false when lief cannot parse the signature
+    directory = pe.data_directory(lief.PE.DataDirectory.TYPES.CERTIFICATE_TABLE)
+    # the only directory with a file offset
+    return bool(data[directory.rva : directory.rva + directory.size])
+
+
 def _signer(pe) -> Optional[str]:
+    # shortcut: lief 0.14.0 does not parse the signatures of sbsign (GRUB, the shim tools), so they have no signer: read
+    # their certificates when secure boot is studied
     for signature in pe.signatures:
         for signer in signature.signers:
             if signer.cert is not None:
@@ -165,7 +174,7 @@ def _props(pe, data: bytes) -> Dict[str, PropValue]:
         "linker_version": f"{optional.major_linker_version}.{optional.minor_linker_version}",
         "timestamp": header.time_date_stamps,
         "pdb_name": _pdb_name(pe, data),
-        "signed": int(pe.has_signatures),
+        "signed": int(_is_signed(pe, data)),
         "signer": _signer(pe),
         **_version_info(pe),
     }

@@ -216,7 +216,7 @@ A second child with the same name and other properties is `name (2)`.
 | | `timestamp` | integer | Of the header. A hash in a reproducible build |
 | | `pdb_name` | string | As recorded by the linker: may be a full path |
 | | `signed` | integer | 1 with an embedded signature, which is not verified. Most Windows files are signed in a catalog instead |
-| | `signer` | string | Subject of the certificate that signed |
+| | `signer` | string | Subject of the certificate that signed. Absent if lief cannot read the signature, such as the ones of `sbsign` |
 | | `file_version` | string | The four numbers |
 | | `original_filename`, `company` | string | |
 | `PeImport` | `dll` | string | In lower case |
