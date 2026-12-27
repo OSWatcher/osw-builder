@@ -45,6 +45,7 @@ pytest -v --persistdb tests/integration/test_commit.py::test_commit_simple
 - `neogit/service/` — top-level `Neogit` class, the public API
 - `neogit/model/` — neomodel ORM classes for the graph
 - `neogit/core/` — Merkle tree computation (visitor pattern over filesystem nodes)
+- `neogit/resource/` — extraction of resources from files, and `fsck`
 - `neogit/object_storage/` — pluggable storage backends (fake / libcloud / thread-safe wrapper)
 - `neogit/config/` — Dynaconf-based settings
 - `neogit/entrypoint/` — docopt CLI

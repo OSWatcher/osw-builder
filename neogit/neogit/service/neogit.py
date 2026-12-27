@@ -7,7 +7,7 @@ import time
 from datetime import datetime
 from functools import wraps
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any, Dict, Iterator, List, Optional, Sequence
 
 from neo4j import GraphDatabase, Transaction, exceptions
 from neomodel import db
@@ -22,6 +22,17 @@ from neogit.model import FSDiffObject, FSSearchResult, FSSearchType
 from neogit.model.neo import Branch as NeoBranch
 from neogit.model.neo import Commit as NeoCommit
 from neogit.object_storage import ContainerAlreadyExists, LibcloudObjectStorage, TSObjectStorage
+from neogit.resource import (
+    FILESYSTEM,
+    Checked,
+    Extractor,
+    Report,
+    extract_tree,
+    fsck,
+    installed_manifests,
+    register,
+    stored_manifests,
+)
 from neogit.search import search_by_filename, search_by_path, search_by_sha1
 from neogit.utils import setup_logging
 
@@ -77,15 +88,15 @@ class Neogit:
         self._object_driver = self._object_driver_ts.instance
 
     def init(self) -> InitSummary:
-        """Initialize a neogit repository by creating indexes and constraints"""
+        """Initialize a neogit repository by creating indexes and constraints, and storing the filesystem manifest"""
+        register(self._graph_driver, FILESYSTEM)
         with self._graph_driver.session() as session:
             constraints = {
-                "Blob": ["hash", "sha1sum"],
-                "Tree": ["hash", "sha1sum"],
+                "Blob": ["sha1sum"],
+                "Tree": ["sha1sum"],
                 "Commit": ["hash", "sha1sum"],
                 "Branch": ["name"],
             }
-            # constraints = {"Blob": ["hash"], "Tree": ["hash"], "Commit": ["hash"], "Branch": "name"}
             for label, unique_prop_list in constraints.items():
                 for unique_prop in unique_prop_list:
                     self._log.debug("Graph: creating unique contraint on %s:%s", label, unique_prop)
@@ -232,6 +243,25 @@ class Neogit:
         if tree is None:
             raise ValueError(f"Commit {ref!r} owns no filesystem tree")
         return tree.hash
+
+    def extract(
+        self,
+        commit_hash: str,
+        extractors: Sequence[Extractor],
+        force: bool = False,
+        retry_unavailable: bool = False,
+    ) -> Dict[str, Report]:
+        """Run extractors on the files of a commit. See neogit.resource.extract_tree"""
+        tree_hash = self._resolve_tree_hash(commit_hash)
+        return extract_tree(
+            self._graph_driver, self.download_object_as_stream, tree_hash, extractors, force, retry_unavailable
+        )
+
+    def fsck(self, kind: Optional[str] = None, limit: Optional[int] = None) -> Iterator[Checked]:
+        """Recompute the hash of the containers from the graph. See neogit.resource.fsck"""
+        # the stored manifests have no hashers: the ones of the installed packages replace them
+        known = [*stored_manifests(self._graph_driver), FILESYSTEM, *installed_manifests()]
+        return fsck(self._graph_driver, {m.name: m for m in known}.values(), kind, limit)
 
     def get_object_size(self, obj_sha1: str) -> int:
         container_name = settings.object.container_name

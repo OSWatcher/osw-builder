@@ -1,0 +1,239 @@
+"""Extraction, run records and fsck on a real Neo4j"""
+from pathlib import PurePosixPath
+
+import pytest
+from attrs import evolve
+
+from neogit.resource import FILESYSTEM, Item, Manifest, Select, Unavailable, register, store, stored_manifests
+from neogit.service import Neogit
+from neogit.testing.corpus import build_corpus, export_cypher, load_cypher
+from neogit.testing.ini import IniExtractor
+
+
+@pytest.fixture
+def neogit(clean_neo4j_db, fake_ts_object_storage):
+    return Neogit(fake_ts_object_storage)
+
+
+@pytest.fixture
+def release(neogit, tmp_path):
+    """A commit with two ini files, and another file with the content of the first one"""
+    neogit.init()
+    (tmp_path / "a.ini").write_text("[a]\nk = 1\n")
+    (tmp_path / "b.INI").write_text("[b]\nk = 2\n")
+    (tmp_path / "copy-of-a.ini").write_text("[a]\nk = 1\n")
+    (tmp_path / "other").write_text("not selected")
+    return neogit.commit("release", tmp_path)
+
+
+class Spy(IniExtractor):
+    """Records what it extracts, under any version"""
+
+    def __init__(self, version: int = 1, error=None):
+        self.manifest = evolve(IniExtractor.manifest, version=version)
+        self.error = error
+        self.paths = []
+
+    def extract(self, src):
+        self.paths.append(str(src.path))
+        for item in super().extract(src):
+            yield evolve(item, name=f"v{self.manifest.version}", children=self.sections(item.children))
+
+    def sections(self, sections):
+        yield from sections
+        if self.error is not None:
+            raise self.error
+
+
+def query(neogit, text):
+    with neogit._graph_driver.session() as session:
+        return [tuple(record) for record in session.run(text)]
+
+
+def records(neogit):
+    return sorted(query(neogit, "MATCH (b:Blob) WHERE b.extracted_ini IS NOT NULL RETURN b.extracted_ini"))
+
+
+def entry_points(neogit):
+    return sorted(query(neogit, "MATCH (:Blob)-[r:HAS_INI]->(:IniFile) RETURN r.name"))
+
+
+def test_init_stores_the_filesystem_manifest_once(neogit):
+    neogit.init()
+    neogit.init()
+    assert stored_manifests(neogit._graph_driver) == [FILESYSTEM]
+
+
+def test_manifest_is_updated(neogit):
+    for version in (1, 2):
+        register(neogit._graph_driver, Spy(version).manifest)
+    assert [m.version for m in stored_manifests(neogit._graph_driver)] == [2]
+
+
+def test_extraction(neogit, release):
+    spy = Spy()
+    report = neogit.extract(release, [spy])["ini"]
+    # one blob is at two paths
+    assert spy.paths == ["/a.ini", "/b.INI"]
+    assert (report.extracted, report.skipped, report.unavailable, report.failed) == (2, 0, 0, {})
+    assert (
+        sorted(
+            query(
+                neogit,
+                """
+            MATCH (:Tree)-[file:HAS_CHILD_BLOB]->(:Blob {extracted_ini: 1})-[:HAS_INI]->(:IniFile)
+                -[section:HAS_SECTION]->(:IniSection)-[key:HAS_KEY]->(k:IniKey)
+            RETURN file.name, section.name, key.name, k.value
+            """,
+            )
+        )
+        == [("a.ini", "a", "k", "1"), ("b.INI", "b", "k", "2"), ("copy-of-a.ini", "a", "k", "1")]
+    )
+
+
+def test_recorded_blobs_are_skipped(neogit, release, tmp_path):
+    neogit.extract(release, [Spy()])
+    before = export_cypher(neogit._graph_driver)
+    spy = Spy()
+    assert neogit.extract(release, [spy])["ini"].skipped == 2
+    assert spy.paths == []
+    assert export_cypher(neogit._graph_driver) == before
+    # a commit that shares a blob with the first one
+    (tmp_path / "b.INI").write_text("[b]\nk = 3\n")
+    assert neogit.extract(neogit.commit("update", tmp_path), [spy])["ini"].skipped == 1
+    assert spy.paths == ["/b.INI"]
+
+
+def test_forced_extraction_changes_nothing(neogit, release):
+    neogit.extract(release, [Spy()])
+    before = export_cypher(neogit._graph_driver)
+    assert neogit.extract(release, [Spy()], force=True)["ini"].extracted == 2
+    assert export_cypher(neogit._graph_driver) == before
+
+
+def test_version_bump_extracts_the_stale_blobs(neogit, release, tmp_path):
+    neogit.extract(release, [Spy()])
+    (tmp_path / "b.INI").unlink()
+    update = neogit.commit("update", tmp_path)
+    spy = Spy(version=2)
+    neogit.extract(update, [spy])
+    assert spy.paths == ["/a.ini"]
+    neogit.extract(release, [spy])
+    assert spy.paths == ["/a.ini", "/b.INI"]
+    assert records(neogit) == [(2,), (2,)]
+    # the entry points of the previous version are gone
+    assert entry_points(neogit) == [("v2",), ("v2",)]
+
+
+def test_unavailable_is_recorded(neogit, release):
+    report = neogit.extract(release, [Spy(error=Unavailable("no PDB"))])["ini"]
+    assert (report.extracted, report.unavailable, report.failed) == (0, 2, {})
+    assert records(neogit) == [(-1,), (-1,)]
+    assert entry_points(neogit) == []
+
+    assert neogit.extract(release, [Spy()])["ini"].skipped == 2
+    assert neogit.extract(release, [Spy()], retry_unavailable=True)["ini"].extracted == 2
+    assert records(neogit) == [(1,), (1,)]
+    # only the unavailable ones are tried again
+    assert neogit.extract(release, [Spy()], retry_unavailable=True)["ini"].skipped == 2
+
+
+def test_version_bump_retries_the_unavailable_blobs(neogit, release):
+    neogit.extract(release, [Spy(error=Unavailable())])
+    assert neogit.extract(release, [Spy(version=2)])["ini"].extracted == 2
+
+
+def test_interrupted_extraction_is_not_visible(neogit, release, monkeypatch):
+    # write every row as soon as it is ready
+    monkeypatch.setattr(store, "BATCH_SIZE", 1)
+    report = neogit.extract(release, [Spy(error=OSError("disk full"))])["ini"]
+    assert list(report.failed) == [PurePosixPath("/a.ini"), PurePosixPath("/b.INI")]
+    assert query(neogit, "MATCH (n:IniSection) RETURN count(n)") == [(2,)]
+    assert entry_points(neogit) == []
+    assert records(neogit) == []
+
+    assert neogit.extract(release, [Spy()])["ini"].extracted == 2
+    assert entry_points(neogit) == [("v1",), ("v1",)]
+
+
+def test_select_by_mime_type(neogit, release):
+    query(
+        neogit,
+        "MATCH (:Tree)-[{name: 'b.INI'}]->(b:Blob) MERGE (m:MimeType {mime: 'text/x-ini'}) "
+        "MERGE (b)-[:HAS_MIME_TYPE]->(m)",
+    )
+    spy = Spy()
+    spy.select = Select(mime_types=("text/x-ini",))
+    neogit.extract(release, [spy])
+    assert spy.paths == ["/b.INI"]
+
+
+def test_unknown_commit_is_an_error(neogit, release):
+    with pytest.raises(ValueError):
+        neogit.extract("0" * 40, [Spy()])
+
+
+def mismatches(neogit, **kwargs):
+    return [result.kind for result in neogit.fsck(**kwargs) if result.mismatch]
+
+
+def test_corpus_is_deterministic_and_loadable(neogit):
+    commits = build_corpus(neogit)
+    assert len(commits) == 5
+    script = export_cypher(neogit._graph_driver)
+    query(neogit, "MATCH (n) DETACH DELETE n")
+    assert build_corpus(neogit) == commits
+    assert export_cypher(neogit._graph_driver) == script
+
+    query(neogit, "MATCH (n) DETACH DELETE n")
+    for _ in range(2):
+        load_cypher(neogit._graph_driver, script)
+        assert export_cypher(neogit._graph_driver) == script
+    assert {result.kind for result in neogit.fsck()} == {"Tree", "IniFile", "IniSection"}
+    assert mismatches(neogit) == []
+
+
+@pytest.mark.parametrize(
+    "tampering, kind",
+    [
+        ("MATCH (:Tree)-[r:HAS_CHILD_BLOB {name: 'hostname'}]->() SET r.name = 'h0stname'", "Tree"),
+        ("MATCH (:IniSection)-[r:HAS_KEY {name: 'theme'}]->() DELETE r", "IniSection"),
+        ("MATCH (:IniSection)-[r:HAS_KEY {name: 'theme'}]->() REMOVE r.name", "IniSection"),
+        ("MATCH (:IniFile)-[r:HAS_SECTION {name: 'ui'}]->(s) SET s.hash = 'tampered'", "IniFile"),
+    ],
+)
+def test_fsck_finds_a_tampered_container(neogit, tampering, kind):
+    build_corpus(neogit)
+    query(neogit, tampering)
+    assert kind in mismatches(neogit)
+    assert kind in mismatches(neogit, kind=kind)
+
+
+def test_fsck_limit(neogit):
+    build_corpus(neogit)
+    assert len(list(neogit.fsck(kind="Tree", limit=3))) == 3
+
+
+def test_fsck_of_a_leaf_is_an_error(neogit):
+    neogit.init()
+    with pytest.raises(ValueError, match="Blob is not a container"):
+        list(neogit.fsck(kind="Blob"))
+
+
+def test_fsck_uses_the_hashers_of_the_installed_packages(neogit, monkeypatch):
+    def hasher(props, content, children):
+        return f"{props['value']}{''.join(sorted(c.name + c.props['value'] for c in children))}"
+
+    ini = IniExtractor.manifest
+    kinds = {**ini.kinds, "IniSection": ini.kinds["IniKey"]}
+    manifest = Manifest("legacy", 1, kinds, ini.edges, hashers={"IniSection": hasher})
+    section = Item("IniSection", "s", {"value": "v"}, children=[Item("IniKey", name, {"value": "1"}) for name in "ab"])
+    neogit.init()
+    query(neogit, "CREATE (:Blob {hash: 'blob'})")
+    register(neogit._graph_driver, manifest)
+    store.persist(neogit._graph_driver, manifest, "Blob", "blob", [Item("IniFile", "f", children=[section])])
+    query(neogit, "CREATE (:IniSection {hash: 'x', value: 'y'})")
+
+    assert [r.expected for r in neogit.fsck(kind="IniSection")] == [None, None]
+    monkeypatch.setattr("neogit.service.neogit.installed_manifests", lambda: [manifest])
+    assert {(r.hash, r.expected) for r in neogit.fsck(kind="IniSection")} == {("va1b1", "va1b1"), ("x", "y")}

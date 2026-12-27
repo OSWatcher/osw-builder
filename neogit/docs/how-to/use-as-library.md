@@ -65,7 +65,44 @@ rows, _ = cypher_query_with_backoff(
 
 ## Attach your own nodes
 
-Downstream projects can attach domain nodes to neogit's `Commit` — for example, a `PluginRun` node that records when an analyzer ran against a specific commit. See `neogit.model.neo.PluginRun` for the shape.
+An *extractor* turns a file into a tree of items (the sections and keys of an INI file, the keys and values of a registry hive). It declares the kinds of nodes it yields in a manifest, and has no database access:
+
+```python
+from neogit.resource import Edge, Item, Manifest, Prop, Select
+
+
+class HostsExtractor:
+    manifest = Manifest(
+        name="hosts",
+        version=1,
+        kinds={"HostsFile": {}, "HostsEntry": {"address": Prop("string")}},
+        edges=(
+            Edge("Blob", "HAS_HOSTS", "HostsFile", display="tree", title="Hosts"),
+            Edge("HostsFile", "HAS_ENTRY", "HostsEntry"),
+        ),
+    )
+    select = Select(paths=("/etc/hosts", "/Windows/System32/drivers/etc/hosts"))
+
+    def extract(self, src):
+        with src.local_path() as path:
+            lines = [line.split() for line in path.read_text().splitlines() if line.strip()]
+        yield Item("HostsFile", "hosts", children=[Item("HostsEntry", name, {"address": ip}) for ip, name in lines])
+
+
+report = git.extract(commit_hash, [HostsExtractor()])["hosts"]
+print(report.extracted, report.skipped, report.unavailable, report.failed)
+```
+
+neogit hashes the items, stores them, and records the version on each blob, so a file shared by several commits is extracted once. Increase `version` to extract again.
+
+- `children` can be a generator. It is read as the rows are written, so a huge tree does not have to fit in memory.
+- Raise `neogit.resource.Unavailable` when the extraction can never work. The blob is not tried again, unless you pass `retry_unavailable=True`. After any other exception it is in `report.failed`, and the next run tries it again.
+- Kinds are hashed with SHA-256. To use another function, set `Manifest.hashers`, and publish your manifests in the `neogit.manifests` entry point group, so that `neogit fsck` can find it:
+
+```toml
+[tool.poetry.plugins."neogit.manifests"]
+my-package = "my_package.manifests:MANIFESTS"   # an iterable of Manifest
+```
 
 ## Reuse the test fixtures
 

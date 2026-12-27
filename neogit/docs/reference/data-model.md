@@ -10,6 +10,7 @@ All persistent state lives in two places: a Neo4j graph (structure and metadata)
 | `Commit` | `neogit.model.neo` | `hash`, `sha1sum`, `name`, `date`, `description` | A snapshot |
 | `Tree` | `neogit.model.merkle` | `hash`, `sha1sum` | A directory in the Merkle tree |
 | `Blob` | `neogit.model.merkle` | `hash`, `sha1sum` | A file content reference |
+| `Manifest` | `neogit.resource` | `name`, `version`, `json` | Describes the kinds of nodes and relationships of a resource |
 | `PluginRun` | `neogit.model.neo` | (varies) | Attaches downstream analysis state to a commit |
 
 `hash` is the Merkle hash of the node; `sha1sum` is the SHA-1 of the content (for `Blob`) or of the canonical serialization (for `Tree` / `Commit`).
@@ -25,6 +26,19 @@ Tree   --[HAS_CHILD_BLOB {name}]--> Blob   (files)
 ```
 
 Edge properties (`name`) carry the path component, so the same `Tree` or `Blob` can appear under different names in different parents — that's the whole point of content addressing.
+
+## Extracted resources
+
+An extractor attaches its nodes below a `Blob`. Their labels, properties and relationship types are in its `Manifest`; the relationships all have a `name`. neogit stores the `filesystem` manifest itself, which describes `Tree` and `Blob`.
+
+`Blob.extracted_<manifest name>` tells what was extracted: the version of the manifest, or its opposite (`-1`) if that version found out that it cannot extract this file. Without the property, the file was not extracted yet.
+
+Kinds use `hash v1` unless their manifest has its own function:
+
+```
+sha256("v1\0" kind "\0" canonical_json(props) "\0" content "\0"
+       for each child sorted by (kind, name): kind "\0" name "\0" child_hash "\n")
+```
 
 ## Object storage layout
 

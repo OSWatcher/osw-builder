@@ -27,6 +27,7 @@ neogit commit <name> -r <path>       # snapshot a directory tree into a commit
 neogit commit <name> branch <branch> -r <path>
 neogit branch <name> <commit-hash>   # branch from a commit SHA-1 (not its name)
 neogit diff <ref1> <ref2>            # git name-status diff between two commit hashes
+neogit fsck [--kind=Tree]            # recompute container hashes from the graph
 
 # Setup
 poetry install                  # core deps
@@ -72,11 +73,16 @@ poetry run poe docs_build       # strict build (must pass)
 - `neogit/model/neo.py` — neomodel ORM nodes: `Commit`, `Branch`, `Tree`, `Blob`, `PluginRun`.
 - `neogit/core/` — filesystem node model + Merkle visitor (`core/merkle/filesystem.py`).
 - `neogit/merkle/` — Merkle tree builder + `hasher.py` (canonical Tree/Commit serialization).
+- `neogit/resource/` — resource contract: `model.py` (Item, Manifest, Extractor, hash v1), `store.py`
+  (generic persister), `runner.py` (`Neogit.extract`), `fsck.py`, `filesystem.py` (the `filesystem` manifest).
+  No label or relationship type is hard-coded there: they come from the manifests.
 - `neogit/object_storage/` — storage abstraction: `fake`, `lib_cloud`, `thread_safe` wrapper.
 - `neogit/config/` — Dynaconf settings.
 - `neogit/entrypoint/cmdline.py` — docopt CLI; the module `__doc__` *is* the usage spec.
 - `neogit/diff/`, `neogit/search/`, `neogit/console/` — diff helpers, filesystem search, rich progress GUI.
 - `neogit/testing/fixtures.py` — all pytest fixtures (single source of truth).
+- `neogit/testing/corpus.py` — deterministic tiny corpus, exported as Cypher for the other OSWatcher repos;
+  `neogit/testing/ini.py` — the toy extractor it uses.
 
 Design rationale and the full data model: `docs/explanation/` and `docs/reference/data-model.md`.
 
@@ -105,8 +111,8 @@ config needed). Full table: `docs/reference/configuration.md`.
 - The CLI drops into an **ipdb post-mortem** on any unhandled exception
   (`post_mortem` decorator in `cmdline.py`). Pass `--debug` for stack traces and
   logging (config in `neogit/logging.yaml`).
-- Integration/bench tests need running Neo4j + MinIO containers. If they hang or
-  error, reset with `poetry run poe destroy_dbs && poetry run poe create_dbs`.
+- Integration/bench tests start their own Neo4j + MinIO containers on free ports. With
+  `--persistdb`, the containers use the default ports. If they hang or error, reset with `poetry run poe destroy_dbs && poetry run poe create_dbs`.
   Persistent container names: `neogit_neo4j_testdb`, `neogit_minio_testdb`.
   Neo4j browser: http://localhost:7474 · MinIO console: http://localhost:9001.
 - `neogit diff <ref1> <ref2>` (implemented in `neogit/diff/` + `Neogit.diff()`)

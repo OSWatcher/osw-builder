@@ -57,6 +57,8 @@ form.
 
 If we hashed children in insertion order, two directories with the same files in different filesystem-walk orders would get different hashes. The deterministic sort (dirs-first, then by name) makes the hash a true function of the *content* of the directory, not the order the OS happened to return entries in.
 
+There is one exception. "Is it a directory" follows symlinks, on the machine that runs the commit: a symlink whose target is a directory there is sorted with the directories, although it is stored as a `Blob`. An unreadable directory is sorted with the files. The graph does not tell which ones, so `neogit fsck` reports these trees as mismatches, and the same directory captured on two machines can get two hashes.
+
 ## What dedup buys us
 
 Consider a 50,000-file source tree, snapshotted twice with one file changed.
