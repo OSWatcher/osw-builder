@@ -146,6 +146,7 @@ class LibguestFSMnt:
                 # OS found, use first one
                 main_partition = os_partitions[0]
                 self._logger.info(f"OS detected, using first partition: {main_partition}")
+                mountpoints = {**self.gfs.inspect_get_mountpoints(main_partition), self.ROOT: main_partition}
             else:
                 # Fallback to custom OS detection when inspect_os fails
                 self._logger.info("No OS detected by inspect_os, trying custom detection")
@@ -155,8 +156,18 @@ class LibguestFSMnt:
                     raise RuntimeError(
                         "Unable to detect main OS partition - both inspect_os and custom detection failed"
                     )
-            self._logger.info("Mounting filesystem")
-            self._ex.enter_context(self.ctx_mount(main_partition, self.ROOT))
+                mountpoints = {self.ROOT: main_partition}
+            self._logger.info("Mounting filesystems")
+            # shortest first: /boot has to be mounted before /boot/efi
+            for mount_point in sorted(mountpoints, key=len):
+                mountable = mountpoints[mount_point]
+                try:
+                    self._ex.enter_context(self.ctx_mount(mountable, mount_point))
+                except RuntimeError:
+                    # fstab may name a disk that is not attached. Any other failure would truncate the commit
+                    if mount_point == self.ROOT or mountable in self.gfs.list_filesystems():
+                        raise
+                    self._logger.warning(f"{mountable} ({mount_point}) is not in this image: not captured")
             if self._local:
                 self._local_mntpnt = self._ex.enter_context(TemporaryDirectory())
                 self._ex.enter_context(ctx_mount_local(self._local_mntpnt))
