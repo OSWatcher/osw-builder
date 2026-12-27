@@ -41,6 +41,7 @@ jobs:
       - name: Build Matrix
         id: set-matrix
         shell: poetry run python {0}
+        working-directory: osw-builder
         run: |
           import yaml
           import os

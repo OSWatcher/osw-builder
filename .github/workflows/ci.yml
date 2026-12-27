@@ -4,13 +4,149 @@ on:
   push:
     branches:
       - master
+      - next
+    tags:
+      - 'neogit-v*'
   pull_request:
 
 permissions:
   contents: read
 
 jobs:
-  checks:
+  neogit_checks:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        check: ['fmt --check', 'lint', 'type', 'vermin']
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Project setup
+        uses: ./.github/actions/common-setup
+        with:
+          package: neogit
+
+      - name: Run check
+        run: poetry run poe ${{ matrix.check }}
+        working-directory: neogit
+
+  neogit_tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [unit_test, integration_test]
+        python_version: ['3.10', '3.11', '3.12', '3.13', '3.14']
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Project setup
+        uses: ./.github/actions/common-setup
+        with:
+          package: neogit
+          python_version: ${{ matrix.python_version }}
+
+      - name: Run tests
+        timeout-minutes: 10
+        run: poetry run poe ${{ matrix.suite }}
+        working-directory: neogit
+
+  neogit_image:
+    # build Docker image, but don't push it
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v4
+        with:
+          context: neogit
+          push: false
+          build-args: |
+            python_version=3.11
+          tags: wenzel/neogit:latest
+
+  neogit_publish:
+    # push a tag neogit-vX.Y.Z to publish
+    needs: [neogit_checks, neogit_tests, neogit_image]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/neogit-v')
+    runs-on: ubuntu-latest
+    environment: pypi
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Project setup
+        uses: ./.github/actions/common-setup
+        with:
+          package: neogit
+
+      - name: Check tag matches package version
+        working-directory: neogit
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#neogit-v}"
+          PKG_VERSION="$(poetry version --short)"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "Tag $GITHUB_REF_NAME ($TAG_VERSION) does not match pyproject version ($PKG_VERSION)" >&2
+            exit 1
+          fi
+
+      - name: Build and publish to PyPI
+        working-directory: neogit
+        env:
+          POETRY_PYPI_TOKEN_PYPI: ${{ secrets.PYPI_API_TOKEN }}
+        run: poetry publish --build --no-interaction --skip-existing
+
+  neogit_release:
+    # only create the GitHub release if the publication succeeds
+    needs: [neogit_publish]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/neogit-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create a Release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+
+  plugins_checks:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        check: ['fmt --check', 'lint', 'typing']
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Project setup
+        uses: ./.github/actions/common-setup
+        with:
+          package: oswatcher-plugins
+
+      - name: Run check
+        run: poetry run poe ${{ matrix.check }}
+        working-directory: oswatcher-plugins
+
+  plugins_tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python_version: ['3.11', '3.12']
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Project setup
+        uses: ./.github/actions/common-setup
+        with:
+          package: oswatcher-plugins
+          python_version: ${{ matrix.python_version }}
+
+      - name: Run unit tests
+        run: poetry run poe test-unit
+        working-directory: oswatcher-plugins
+
+  builder_checks:
     strategy:
       matrix:
         check: ['fmt-check', 'lint', 'typecheck']
@@ -29,11 +165,12 @@ jobs:
         run: pip install poetry==1.8.2
 
       - name: Run check ${{ matrix.check }}
+        working-directory: osw-builder
         run: |
           poetry install --only dev
           poetry run poe ${{ matrix.check }}
 
-  unit_tests:
+  builder_tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -47,6 +184,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: .
+          file: osw-builder/Dockerfile
           target: dev
           push: false
           load: true

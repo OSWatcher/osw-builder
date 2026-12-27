@@ -1,7 +1,10 @@
 name: 'Project setup'
-description: 'Setup Python, Poetry, and install dependencies'
+description: 'Setup Python and Poetry, and install one package with its dependencies'
 author: 'Wenzel'
 inputs:
+  package:
+    description: 'Directory of the package'
+    required: true
   python_version:
     description: 'Python version to setup'
     required: true
@@ -24,13 +27,15 @@ runs:
       uses: actions/cache@v4
       with:
         path: ~/.cache/pypoetry
-        key: pydeps-${{ inputs.python_version }}-${{ hashFiles('**/poetry.lock') }}
+        key: pydeps-${{ inputs.package }}-${{ inputs.python_version }}-${{ hashFiles(format('{0}/poetry.lock', inputs.package)) }}
 
     - name: Install dependencies
       run: poetry install --no-interaction --no-root
       shell: bash
+      working-directory: ${{ inputs.package }}
       if: steps.cache-deps.outputs.cache-hit != 'true'
 
     - name: Install project
       run: poetry install --no-interaction
       shell: bash
+      working-directory: ${{ inputs.package }}

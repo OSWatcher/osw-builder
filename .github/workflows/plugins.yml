@@ -38,6 +38,7 @@ jobs:
       - name: Build Matrix
         id: set-matrix
         shell: poetry run python {0}
+        working-directory: osw-builder
         run: |
           import os
           import json
@@ -90,6 +91,7 @@ jobs:
           minio_secret: ${{ secrets.MINIO_ADMIN_PASSWD }}
 
       - name: Run the extractors
+        working-directory: osw-builder
         env:
           COMMIT: ${{ matrix.commit.hash }}
           FORCED: ${{ inputs.force_plugins }}

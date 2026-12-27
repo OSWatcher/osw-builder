@@ -1,5 +1,5 @@
 name: "Setup Python and Poetry"
-description: "Installs Python and Poetry with caching"
+description: "Installs Python and Poetry with caching, then osw-builder"
 
 inputs:
   python-version:
@@ -66,7 +66,9 @@ runs:
       if: steps.cached-poetry-dependencies.outputs.cache-hit != 'true'
       run: poetry install --no-interaction --no-root
       shell: bash
+      working-directory: osw-builder
 
     - name: Install project
       run: poetry install --no-interaction
       shell: bash
+      working-directory: osw-builder

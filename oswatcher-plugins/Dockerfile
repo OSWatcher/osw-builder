@@ -1,5 +1,7 @@
 # https://github.com/orgs/python-poetry/discussions/1879#discussioncomment-7284113
 # https://nanmu.me/en/posts/2023/quick-dockerfile-for-python-poetry-projects/
+#
+# Build from the root of the repository: docker build -f oswatcher-plugins/Dockerfile .
 ARG POETRY_VERSION
 FROM python:3.12-bullseye as python-base
 
@@ -47,14 +49,16 @@ FROM python-base as builder-base
 RUN --mount=type=cache,target=/root/.cache \
     curl -sSL https://install.python-poetry.org | python -
 
-WORKDIR /app
+WORKDIR /app/oswatcher-plugins
 
-COPY pyproject.toml poetry.lock ./
+# path dependency
+COPY neogit ../neogit
+COPY oswatcher-plugins/pyproject.toml oswatcher-plugins/poetry.lock ./
 # install runtime deps to $VIRTUAL_ENV
 RUN --mount=type=cache,target=/root/.cache \
     poetry install --no-root
 # copy rest of allowed (non .dockerignored) files
-COPY . .
+COPY oswatcher-plugins .
 # install package
 RUN --mount=type=cache,target=/root/.cache \
     poetry install

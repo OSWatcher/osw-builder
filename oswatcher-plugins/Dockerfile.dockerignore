@@ -1,0 +1,13 @@
+# for a build from the root of the repository
+# ignore everything
+*
+# except
+!oswatcher-plugins/README.md
+!oswatcher-plugins/pyproject.toml
+!oswatcher-plugins/poetry.lock
+!oswatcher-plugins/plugins/
+!neogit/README.md
+!neogit/pyproject.toml
+!neogit/neogit/
+# ignore specific within exceptions
+**/__pycache__/

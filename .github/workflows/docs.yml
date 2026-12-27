@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   build:
+    # one site for the repository: osw-builder at the root, neogit under /neogit/
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,16 +32,22 @@ jobs:
       - name: Install Poetry
         run: pip install poetry==1.8.2
 
-      - name: Install documentation dependencies
-        run: poetry install --only docs --no-root
+      - name: Build the osw-builder documentation
+        working-directory: osw-builder
+        run: |
+          poetry install --only docs --no-root
+          poetry run sphinx-build docs/source "$GITHUB_WORKSPACE/site"
 
-      - name: Build documentation
-        run: poetry run sphinx-build docs/source docs/build
+      - name: Build the neogit documentation
+        working-directory: neogit
+        run: |
+          poetry install --only docs --no-root
+          poetry run mkdocs build --strict --site-dir "$GITHUB_WORKSPACE/site/neogit"
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: docs/build
+          path: site
 
   deploy:
     # Only deploy from master, not on pull requests

@@ -1,5 +1,7 @@
 # syntax=docker/dockerfile:1
 # forces BuildKit to fetch and use the latest syntax features 1.x.x
+#
+# Build from the root of the repository: docker build -f osw-builder/Dockerfile .
 
 #
 # Build stage
@@ -12,7 +14,7 @@ ARG POETRY_VERSION=1.8.2
 SHELL ["/bin/bash", "-o", "pipefail", "-o", "errexit", "-c"]
 
 # Set working directory
-WORKDIR /app
+WORKDIR /app/osw-builder
 
 # Install build dependencies
 RUN apt-get update && apt-get install -y \
@@ -26,13 +28,17 @@ RUN pip install poetry==${POETRY_VERSION}
 # Configure Poetry to create virtualenvs in the project directory
 RUN poetry config virtualenvs.in-project true
 
+# Copy the path dependencies
+COPY neogit ../neogit
+COPY oswatcher-plugins ../oswatcher-plugins
+
 # Copy dependency files
-COPY pyproject.toml poetry.lock* ./
+COPY osw-builder/pyproject.toml osw-builder/poetry.lock ./
 
 RUN poetry install --only main --no-root
 
 # Copy application code and install
-COPY . .
+COPY osw-builder .
 RUN poetry install --only main
 
 # Download and verify Packer binary
@@ -75,23 +81,20 @@ RUN groupadd --gid 1000 appuser && \
     useradd --uid 1000 --gid appuser --shell /bin/bash --create-home appuser
 
 # Set working directory
-WORKDIR /app
+WORKDIR /app/osw-builder
 
-# Copy built virtual environment from builder
-COPY --from=builder /app/.venv /app/.venv
-
-# Copy application code
+# Copy application code, its path dependencies and the virtual environment
 COPY --from=builder /app /app
 
 # Copy Packer binary
-COPY --from=builder /app/packer /usr/local/bin/packer
+COPY --from=builder /app/osw-builder/packer /usr/local/bin/packer
 
 # Change ownership to appuser
 RUN chown -R appuser:appuser /app
 
 # Set environment variables
 ENV PYTHONUNBUFFERED=1
-ENV PATH="/app/.venv/bin:$PATH"
+ENV PATH="/app/osw-builder/.venv/bin:$PATH"
 ENV PACKER_CACHE_DIR="/packer_cache"
 
 # Switch to non-root user

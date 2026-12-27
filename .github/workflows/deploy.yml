@@ -31,6 +31,8 @@ jobs:
       - name: Build and push Docker image
         uses: docker/build-push-action@v5
         with:
+          context: .
+          file: osw-builder/Dockerfile
           # only push if push on master
           push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
           tags: ghcr.io/${{ env.LOWER_OWNER }}/builder:latest

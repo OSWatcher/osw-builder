@@ -1,0 +1,18 @@
+# for a build from the root of the repository
+# ignore everything
+*
+
+# include
+!osw-builder/osw_builder/
+!osw-builder/tests/
+!osw-builder/pyproject.toml
+!osw-builder/poetry.lock
+!osw-builder/MANIFEST.in
+!osw-builder/README.md
+!neogit/neogit/
+!neogit/pyproject.toml
+!neogit/README.md
+!oswatcher-plugins/plugins/
+!oswatcher-plugins/pyproject.toml
+!oswatcher-plugins/README.md
+**/__pycache__/
