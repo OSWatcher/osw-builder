@@ -54,6 +54,13 @@ def test_extractors_with_the_same_name_have_the_same_manifest():
     assert all(extractor.manifest in MANIFESTS for extractor in EXTRACTORS)
 
 
+def test_labels_and_entry_points_belong_to_one_manifest():
+    labels = [kind for manifest in MANIFESTS for kind in manifest.kinds]
+    rels = [edge.rel for manifest in MANIFESTS for edge in manifest.entry_points]
+    assert len(set(labels)) == len(labels)
+    assert len(set(rels)) == len(rels)
+
+
 def test_manifests_are_published_for_fsck():
     (entry_point,) = entry_points(group="neogit.manifests", name="oswatcher-plugins")
     assert entry_point.load() is MANIFESTS
