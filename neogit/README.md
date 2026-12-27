@@ -93,7 +93,7 @@ git.init()
 commit_hash = git.commit("snapshot-1", Path("/path/to/capture"))
 ```
 
-The graph model (`Commit`, `Branch`, `Tree`, `Blob`, `PluginRun`) is exposed under `neogit.model` for downstream tools that want to attach their own nodes; see [docs/reference/data-model.md](docs/reference/data-model.md).
+The graph model (`Commit`, `Branch`, `Tree`, `Blob`) is exposed under `neogit.model`, see [docs/reference/data-model.md](docs/reference/data-model.md). Downstream tools attach their own nodes with an extractor, see [docs/how-to/use-as-library.md](docs/how-to/use-as-library.md#attach-your-own-nodes).
 
 ## Documentation
 

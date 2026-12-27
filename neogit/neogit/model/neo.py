@@ -2,22 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 
 from datetime import datetime, timezone
-from enum import Enum, auto
-from typing import Iterator, Optional, Set
+from typing import Iterator, Optional
 
-from neomodel import DateTimeNeo4jFormatProperty, RelationshipTo, StringProperty, StructuredNode, db
+from neomodel import DateTimeNeo4jFormatProperty, RelationshipTo, StringProperty, StructuredNode
 
 from neogit.merkle.hasher import Hasher
 
 from .merkle import Tree
-
-
-class CommitCapabilities(Enum):
-    Blob = auto()
-    Tree = auto()
-    MimeType = auto()
-    WinRegKey = auto()
-    WinRegValue = auto()
 
 
 class Commit(StructuredNode):
@@ -29,7 +20,6 @@ class Commit(StructuredNode):
 
     previous = RelationshipTo("Commit", "HAS_PREVIOUS")
     filesystem = RelationshipTo("Tree", "OWNS_FILESYSTEM")
-    plugin = RelationshipTo("PluginRun", "HAS_PLUGIN_RUN")
 
     @classmethod
     def from_name(
@@ -68,28 +58,6 @@ class Commit(StructuredNode):
         commit.save()
         commit.filesystem.connect(filesystem_root)
         return commit
-
-    def get_capabilities(self) -> Set[CommitCapabilities]:
-        query = """
-        MATCH path=(c:Commit {hash: $commit_hash})-[*]->(n)
-        WHERE NONE(rel IN relationships(path) WHERE type(rel) = 'HAS_PREVIOUS')
-        WITH n, labels(n) AS labels_list
-        UNWIND labels_list AS label
-        RETURN COLLECT(DISTINCT label) AS uniqueLabels
-        """.strip()
-        result, _ = db.cypher_query(query, {"commit_hash": self.hash})
-        label_set = set()
-        for label in result[0][0]:
-            label_set.add(CommitCapabilities[label])
-        return label_set
-
-
-class PluginRun(StructuredNode):
-    """A node to represents which plugins have been run on a commit"""
-
-    filetype = DateTimeNeo4jFormatProperty()
-    winreg = DateTimeNeo4jFormatProperty()
-    symbols = DateTimeNeo4jFormatProperty()
 
 
 class Branch(StructuredNode):

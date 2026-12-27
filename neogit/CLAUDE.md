@@ -68,9 +68,8 @@ poetry run poe docs_build       # strict build (must pass)
 ## Repository map
 
 - `neogit/service/neogit.py` — the main `Neogit` API (`commit`, `create_branch`,
-  `filesystem_search`, object download). `cypher_query_with_backoff` wraps
-  `db.cypher_query` with deadlock retry and a **required** `params` arg.
-- `neogit/model/neo.py` — neomodel ORM nodes: `Commit`, `Branch`, `Tree`, `Blob`, `PluginRun`.
+  `extract`, `filesystem_search`, object download).
+- `neogit/model/neo.py` — neomodel ORM nodes: `Commit`, `Branch`, `Tree`, `Blob`.
 - `neogit/core/` — filesystem node model + Merkle visitor (`core/merkle/filesystem.py`).
 - `neogit/merkle/` — Merkle tree builder + `hasher.py` (canonical Tree/Commit serialization).
 - `neogit/resource/` — resource contract: `model.py` (Item, Manifest, Extractor, hash v1), `store.py`

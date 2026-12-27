@@ -43,24 +43,10 @@ for c in Commit.nodes.all():
     print(c.hash, c.name)
 ```
 
-You can run arbitrary Cypher via the service helper. It retries deadlocked
-transactions with exponential backoff, and (unlike `neomodel.db.cypher_query`)
-its `params` argument is **required** — pass an empty dict for parameter-less
-queries:
+You can run arbitrary Cypher through neomodel:
 
 ```python
-from neogit.service.neogit import cypher_query_with_backoff
-
-rows, _ = cypher_query_with_backoff(
-    "MATCH (b:Blob) RETURN b.sha1sum AS hash LIMIT 5",
-    {},
-)
-
-# Parameterised:
-rows, _ = cypher_query_with_backoff(
-    "MATCH (c:Commit {name: $name}) RETURN c",
-    {"name": "snap-1"},
-)
+rows, _ = git.db.cypher_query("MATCH (c:Commit {name: $name}) RETURN c", {"name": "snap-1"})
 ```
 
 ## Attach your own nodes
@@ -97,6 +83,7 @@ neogit hashes the items, stores them, and records the version on each blob, so a
 
 - `children` can be a generator. It is read as the rows are written, so a huge tree does not have to fit in memory.
 - Raise `neogit.resource.Unavailable` when the extraction can never work. The blob is not tried again, unless you pass `retry_unavailable=True`. After any other exception it is in `report.failed`, and the next run tries it again.
+- Extractors that select files by MIME type run after the others, so one of the same run can find these types.
 - Kinds are hashed with SHA-256. To use another function, set `Manifest.hashers`, and publish your manifests in the `neogit.manifests` entry point group, so that `neogit fsck` can find it:
 
 ```toml

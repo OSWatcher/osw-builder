@@ -11,7 +11,6 @@ All persistent state lives in two places: a Neo4j graph (structure and metadata)
 | `Tree` | `neogit.model.merkle` | `hash`, `sha1sum` | A directory in the Merkle tree |
 | `Blob` | `neogit.model.merkle` | `hash`, `sha1sum` | A file content reference |
 | `Manifest` | `neogit.resource` | `name`, `version`, `json` | Describes the kinds of nodes and relationships of a resource |
-| `PluginRun` | `neogit.model.neo` | (varies) | Attaches downstream analysis state to a commit |
 
 `hash` is the Merkle hash of the node; `sha1sum` is the SHA-1 of the content (for `Blob`) or of the canonical serialization (for `Tree` / `Commit`).
 
@@ -29,7 +28,7 @@ Edge properties (`name`) carry the path component, so the same `Tree` or `Blob` 
 
 ## Extracted resources
 
-An extractor attaches its nodes below a `Blob`. Their labels, properties and relationship types are in its `Manifest`; the relationships all have a `name`. neogit stores the `filesystem` manifest itself, which describes `Tree` and `Blob`.
+An extractor attaches its nodes below a `Blob`. Their labels, properties and relationship types are in its `Manifest`; the relationships all have a `name`. An entry point (a relationship from a kind of another manifest) without `display` and `title` is an attribute of the node, not a resource to browse. neogit stores the `filesystem` manifest itself, which describes `Tree` and `Blob`.
 
 `Blob.extracted_<manifest name>` tells what was extracted: the version of the manifest, or its opposite (`-1`) if that version found out that it cannot extract this file. Without the property, the file was not extracted yet.
 
