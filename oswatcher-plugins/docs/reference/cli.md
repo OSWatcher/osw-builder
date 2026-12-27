@@ -4,8 +4,10 @@ The storage settings of neogit (`NEOGIT_*` variables) must be the ones used for 
 
 ## `runner extract [OPTIONS] COMMIT_HASH [EXTRACTORS]...`
 
-Runs extractors on the files of a commit: `filetype`, `winreg`, `symbols`, `syscalls`, or all of them if there is no
-name. The order of the names does not matter: `symbols` always runs after `filetype`, whose MIME types it needs.
+Runs extractors on the files of a commit: `filetype`, `winreg`, `symbols`, `syscalls`, `kmod`, `polkit`, `dbus`,
+`systemd`, `elf`, `pe`, `strings`. Without a name, all of them run except `strings`, which would store thousands of nodes
+per binary. The order of the names does not matter: `symbols`, `elf`, `pe` and `strings` always run after `filetype`,
+whose MIME types they need.
 
 | Option | Effect |
 |---|---|

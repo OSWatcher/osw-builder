@@ -153,3 +153,163 @@ The x86-64 syscalls of the kernels `/boot/vmlinuz-*`, from the upstream sources 
 | `Syscall` | `index` | integer | Number of the syscall |
 | | `entry_point` | string | Function of the kernel, `sys_newstat` for `stat` |
 | | `parameters` | string | JSON list of the C parameters. Absent if `include/linux/syscalls.h` does not declare the function |
+
+## kmod
+
+`modules.alias` of every kernel, and the files of `modprobe.d` in `/etc`, `/lib` and `/usr/lib`.
+
+| Relationship | `name` |
+|---|---|
+| `(Blob)-[:HAS_KMOD_ALIASES]->(KmodAliasClass)` | What triggers the loading: `net-pf`, `fs`, `crypto`, ..., a device bus (`pci`, `usb`, ...), or `other` |
+| `(KmodAliasClass)-[:HAS_KMOD_ALIAS]->(KmodAlias)` | The alias. The modules that share one are `<alias>`, `<alias>#2`, ... in alphabetical order |
+| `(Blob)-[:HAS_MODPROBE_RULE]->(ModprobeRule)` | `<command> <target>`, then `<command> <target>#2`, ... if the arguments differ |
+
+| Node | Property | Type | Description |
+|---|---|---|---|
+| `KmodAlias` | `alias` | string | A pattern, `net-pf-40` or `pci:v00008086d000010B5sv*sd*bc*sc*i*` |
+| | `module` | string | |
+| `ModprobeRule` | `command` | string | `alias`, `blacklist`, `install`, `options`, `remove`, `softdep` or `weakdep` |
+| | `target` | string | Module or alias |
+| | `args` | string | Rest of the line. Empty for `blacklist` |
+
+A distribution blocks a module with `blacklist` (ignores its aliases), `install <module> /bin/true`, or
+`alias <alias> off`.
+
+## polkit
+
+`/usr/share/polkit-1/actions/*.policy`, and `/usr/share/PolicyKit/policy/*.policy` for the versions before 0.92 (2009).
+
+| Relationship | `name` |
+|---|---|
+| `(Blob)-[:HAS_POLKIT_ACTION]->(PolkitAction)` | Identifier of the action |
+
+| Node | Property | Type | Description |
+|---|---|---|---|
+| `PolkitAction` | `action` | string | Identifier of the action |
+| | `allow_any`, `allow_inactive`, `allow_active` | string | `yes`, `no`, `auth_admin`, ... polkit reads an absent one as `no` |
+| | `exec_path` | string | Program that `pkexec` runs with this action. Can be absent |
+| | `vendor` | string | Can be absent |
+
+## dbus
+
+The system bus only: `dbus-1/system.conf` and `dbus-1/system.d/*.conf` in `/etc` and `/usr/share`, and
+`/usr/share/dbus-1/system-services/*.service`.
+
+| Relationship | `name` |
+|---|---|
+| `(Blob)-[:HAS_DBUS_SERVICE]->(DbusService)` | Bus name |
+| `(Blob)-[:HAS_DBUS_POLICY]->(DbusPolicy)` | Who it applies to: `default`, `mandatory`, `user=<name>`, `group=<name>` or `at_console=<bool>` |
+| `(DbusPolicy)-[:HAS_DBUS_RULE]->(DbusRule)` | The rule, with its attributes in alphabetical order |
+
+| Node | Property | Type | Description |
+|---|---|---|---|
+| `DbusService` | `bus_name` | string | |
+| | `exec`, `user`, `systemd_service` | string | Can be absent |
+| `DbusRule` | `rule` | string | Same as the name |
+| | `position` | integer | Order of the rule among the ones of its `DbusPolicy`, from 0 |
+| | `effect` | string | `allow` or `deny` |
+| | `own`, `send_destination`, `send_interface`, `send_member`, `receive_sender` | string | Attributes of the rule |
+
+The last rule that matches wins. `position` orders the rules of one policy, not the ones of different files or policies.
+
+## systemd
+
+`*.service`, `*.socket`, `*.timer`, `*.path` and `*.mount` in the `systemd/system` directories of `/usr/lib`, `/lib` and
+`/etc`, without the drop-ins (`ssh.service.d/*.conf`).
+
+| Relationship | `name` |
+|---|---|
+| `(Blob)-[:HAS_UNIT_SECTION]->(UnitSection)` | `Unit`, `Service`, `Install`, ... |
+| `(UnitSection)-[:HAS_UNIT_DIRECTIVE]->(UnitDirective)` | The key, then `<key>#2`, `<key>#3`, ... when it is repeated |
+
+| Node | Property | Type | Description |
+|---|---|---|---|
+| `UnitDirective` | `key` | string | |
+| | `value` | string | Empty when the unit resets a list |
+
+## elf
+
+The executables and shared objects. Relocatable objects (kernel modules) are skipped. A property that does not apply is
+absent. The flags are 0 or 1, and have the meaning of [checksec.py](https://github.com/Wenzel/checksec.py).
+
+| Relationship | `name` |
+|---|---|
+| `(Blob)-[:HAS_ELF]->(Elf)` | `elf` |
+| `(Elf)-[:HAS_NEEDED]->(ElfNeeded)` | Name of the library |
+| `(Elf)-[:HAS_IMPORT]->(ElfImport)`, `(Elf)-[:HAS_EXPORT]->(ElfExport)` | `symbol@VERSION`, or `symbol` without a version |
+| `(Elf)-[:HAS_SECTION]->(ElfSection)` | Name of the section. A second one with the same name is `name (2)` |
+
+| Node | Property | Type | Description |
+|---|---|---|---|
+| `Elf` | `type` | string | `exec` or `dyn` |
+| | `machine` | string | `x86_64`, `aarch64`, ... |
+| | `pie` | integer | Absent for a shared library |
+| | `relro` | string | `none`, `partial` or `full` |
+| | `canary`, `nx`, `stripped` | integer | Flags |
+| | `cet_ibt`, `cet_shstk` | integer | Flags, x86 only |
+| | `fortified` | integer | Number of imported `*_chk` functions |
+| | `rpath`, `runpath`, `interp`, `build_id` | string | |
+| | `comment` | string | The compilers, from `.comment`, separated by `; ` |
+| | `ifunc` | integer | Number of `GNU_IFUNC` symbols |
+| | `init_array` | integer | Number of constructors |
+| | `text_size`, `bss_size` | integer | Size of `.text` and `.bss` |
+| `ElfNeeded` | `lib` | string | |
+| `ElfImport` | `symbol`, `version` | string | |
+| `ElfExport` | `symbol`, `version` | string | |
+| | `type` | string | `func`, `object`, `ifunc`, `tls` or `notype` |
+| `ElfSection` | `size` | integer | |
+| | `flags` | string | The letters of `readelf -S` |
+
+## pe
+
+The files with an executable section: not the `.mui`, nor the DLLs that only forward to others. A property that does not
+apply is absent.
+
+| Relationship | `name` |
+|---|---|
+| `(Blob)-[:HAS_PE]->(Pe)` | `pe` |
+| `(Pe)-[:HAS_IMPORT]->(PeImport)` | `dll!function`, or `dll!#ordinal` |
+| `(Pe)-[:HAS_EXPORT]->(PeExport)` | Name of the function, or `#ordinal` |
+| `(Pe)-[:HAS_SECTION]->(PeSection)` | Name of the section |
+| `(Pe)-[:HAS_RICH_ENTRY]->(PeRichEntry)` | `<product>.<build>` |
+
+A second child with the same name and other properties is `name (2)`.
+
+| Node | Property | Type | Description |
+|---|---|---|---|
+| `Pe` | `machine`, `subsystem` | string | `amd64`, `windows_gui`, ... |
+| | `dll`, `dynamic_base`, `nx_compat`, `force_integrity`, `appcontainer`, `no_seh` | integer | Flags of the headers |
+| | `guard_cf` | integer | Control Flow Guard, and the ASLR it needs |
+| | `high_entropy_va` | integer | 64 bits only |
+| | `safe_seh` | integer | i386 only |
+| | `cet_compat` | integer | i386 and amd64 only |
+| | `gs` | integer | 1 with a security cookie |
+| | `guard_flags` | string | Hexadecimal, from the load configuration |
+| | `linker_version` | string | |
+| | `timestamp` | integer | Of the header. A hash in a reproducible build |
+| | `pdb_name` | string | As recorded by the linker: may be a full path |
+| | `signed` | integer | 1 with an embedded signature, which is not verified. Most Windows files are signed in a catalog instead |
+| | `signer` | string | Subject of the certificate that signed. Absent if lief cannot read the signature, such as the ones of `sbsign` |
+| | `file_version` | string | The four numbers |
+| | `original_filename`, `company` | string | |
+| `PeImport` | `dll` | string | In lower case |
+| | `function` | string | |
+| | `delay` | integer | 1 if delay-loaded |
+| `PeExport` | `function`, `forwarder` | string | |
+| | `ordinal` | integer | |
+| `PeSection` | `size`, `virtual_size` | integer | |
+| | `characteristics` | string | Hexadecimal |
+| `PeRichEntry` | `product`, `build`, `count` | integer | |
+
+## strings
+
+Only stored by `runner extract <commit> strings`. The runs of at least 6 printable ASCII characters in `.rodata*` (ELF) or
+`.rdata` (PE, there in UTF-16 too).
+
+| Relationship | `name` |
+|---|---|
+| `(Blob)-[:HAS_STRING]->(BinString)` | The string |
+
+| Node | Property | Type | Description |
+|---|---|---|---|
+| `BinString` | `text` | string | The string. After 200 characters, `~` and the start of its SHA-256 replace the rest |

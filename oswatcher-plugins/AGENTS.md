@@ -1,6 +1,6 @@
 # oswatcher-plugins
 
-Extractors that run on the files of a captured commit (MIME types, registry, symbols, syscalls). neogit stores what
+Extractors that run on the files of a captured commit (MIME types, registry, symbols, syscalls, ELF and PE facts). neogit stores what
 they yield as graph nodes. Installed by path in `../osw-builder`, not published on PyPI.
 
 ## Commands
@@ -25,7 +25,7 @@ poetry run runner extract [-d] [-f] [--retry-unavailable] <commit_hash> [<extrac
 poetry run runner migrate    # once, on a graph written by version 0.14 or older
 ```
 
-Without a name, all of them run. `-f` extracts again what is already recorded. The exit status is 1 if a file failed.
+Without a name, all of them run except `strings`. `-f` extracts again what is already recorded. The exit status is 1 if a file failed.
 
 | Extractor | File in `plugins/plugins/` | Notes |
 |---|---|---|
@@ -34,6 +34,13 @@ Without a name, all of them run. `-f` extracts again what is already recorded. T
 | `symbols` | `symbols.py` | Selects by MIME type, so needs `filetype` once. Downloads the PDBs of six binaries |
 | `symbols` | `linux_symbols.py` | Ubuntu kernels only. Downloads debug packages (1 GB per kernel); needs `dwarf2json`, `ar` and `zstd` on `PATH` |
 | `syscalls` | `syscalls.py` | x86-64 Linux kernels. Downloads the table of the upstream version from GitHub |
+| `kmod` | `kmod.py` | Linux: `modules.alias` and `modprobe.d` |
+| `polkit` | `polkit.py` | Linux: actions of polkit, and of PolicyKit, its name before 0.92 |
+| `dbus` | `dbus.py` | Linux: activation files and policies of the system bus |
+| `systemd` | `systemd.py` | Linux: units of the system manager, without the drop-ins |
+| `elf` | `elf.py` | Selects by MIME type. Executables and shared objects, not kernel modules |
+| `pe` | `pe.py` | Selects by MIME type. Not the files without code (`.mui`) |
+| `strings` | `strings.py` | On demand: thousands of nodes per binary. Selects like `elf` and `pe` |
 
 ## Environment
 
@@ -56,8 +63,9 @@ This package's own Dynaconf prefix, `GPLUGINS`, currently has no settings. To ru
 | Path | Contents |
 |---|---|
 | `plugins/__main__.py` | `runner` CLI |
-| `plugins/plugins/__init__.py` | `EXTRACTORS`: register new extractors here |
+| `plugins/plugins/__init__.py` | `EXTRACTORS`: register new extractors here. `ON_DEMAND`: the ones that only run when named |
 | `plugins/plugins/symbols_service.py` | The `symbols` manifest and its items, shared by Windows and Linux |
+| `plugins/linux_config.py` | Readers of units and XML files, shared by `kmod`, `polkit`, `dbus` and `systemd` |
 | `plugins/linux_kernel.py` | Version and architecture of a kernel image, shared by `linux_symbols` and `syscalls` |
 | `plugins/migrate.py` | Migration of the graphs written before the manifests |
 | `tests/golden.py`, `tests/data/golden*` | Rows stored by version 0.14.2, that the extractors must still give |
@@ -72,6 +80,7 @@ stores and records. See [create-extractor.md](docs/how-to/create-extractor.md) a
   different hash makes every node look changed between two commits. The golden tests check it.
 - The `winreg` and `symbols` manifests are read by the other repositories, and must stay equal to
   `docs/adr/manifests/` in `OSWatcher/oswatcher`.
+- `elf` and `pe` work around lief 0.14.0: read their comments before replacing code with a lief property.
 - `Struct` hashes depend on the order of the fields.
 - An extractor only gets the bytes and one path of a file: a blob shared by several commits is extracted once.
 - An unhandled exception opens an interactive `ipdb` prompt. An unattended run that never returns is probably waiting
