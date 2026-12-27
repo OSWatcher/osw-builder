@@ -9,6 +9,7 @@ Usage:
   neogit [options] branch <name> <commit>
   neogit [options] diff <ref1> <ref2>
   neogit [options] log [<branch>]
+  neogit [options] fsck [--kind=<kind>] [--limit=<count>]
 
 Options:
   -h --help             Show this screen.
@@ -16,12 +17,17 @@ Options:
   -r ROOT --root=ROOT   Specify repo root directory
   -g --gui              Toggle the console interface
   -d --debug            Toogle debug output
+  --kind=<kind>         Check only this kind of node (Tree, WinRegKey, ...)
+  --limit=<count>       Check at most this number of nodes of each kind
 """
 
 import logging
+import sys
+from collections import Counter
 from functools import wraps
 from importlib.metadata import version
 from pathlib import Path
+from typing import Iterable
 
 from docopt import docopt
 from rich.console import Console
@@ -31,6 +37,7 @@ from neogit.diff.render import render_diff_line
 from neogit.init.render import render_init_summary
 from neogit.log.render import render_log_tree
 from neogit.object_storage import LibcloudObjectStorage, TSObjectStorage
+from neogit.resource import Checked
 from neogit.service import Neogit
 from neogit.utils import setup_logging
 
@@ -42,14 +49,35 @@ def post_mortem(f):
             return f(*args, **kwargs)
         except Exception:
             logging.exception("Post Mortem: An unhandled exception occurred.")
-            import sys
-
             import ipdb  # type: ignore
 
             _, _, tb = sys.exc_info()
             ipdb.post_mortem(tb)
+            sys.exit(1)
 
     return wrapper
+
+
+def report_fsck(results: Iterable[Checked]) -> int:
+    """Print the mismatches and a summary, and return the exit status"""
+    checked: Counter = Counter()
+    mismatches: Counter = Counter()
+    unknown: Counter = Counter()
+    for result in results:
+        if result.expected is None:
+            unknown[result.kind] += 1
+            continue
+        checked[result.kind] += 1
+        if result.mismatch:
+            mismatches[result.kind] += 1
+            print(f"{result.kind} {result.hash}: expected {result.expected}")
+    for kind, count in checked.items():
+        print(f"{kind}: {count} checked, {mismatches[kind]} mismatches")
+    for kind, count in unknown.items():
+        print(f"{kind}: {count} skipped, the package that hashes them is not installed")
+    if not checked and not unknown:
+        print("Nothing to check in this database")
+    return 1 if mismatches else 0
 
 
 @post_mortem
@@ -97,3 +125,6 @@ def handle_cmdline():
         # library callers); resolve to settings.branch only for the display label.
         console.print(render_log_tree(branch_name or settings.branch, git.log(branch_name)))
         return
+    if args["fsck"]:
+        limit = int(args["--limit"]) if args["--limit"] else None
+        sys.exit(report_fsck(git.fsck(args["--kind"], limit)))

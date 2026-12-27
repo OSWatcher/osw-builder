@@ -7,6 +7,7 @@ import pytest
 
 from neogit.entrypoint import cmdline
 from neogit.model import DiffStatus, FSDiffObject
+from neogit.resource import Checked
 
 
 @pytest.fixture
@@ -70,3 +71,18 @@ def test_log_with_branch_forwards_branch_name(patched_cmdline, monkeypatch):
     cmdline.handle_cmdline()
 
     patched_cmdline.log.assert_called_once_with("win11")
+
+
+@pytest.mark.parametrize("expected, status", [("aaa", 0), ("bbb", 1), (None, 0)])
+def test_fsck_reports_and_sets_the_exit_status(patched_cmdline, monkeypatch, capsys, expected, status):
+    patched_cmdline.fsck.return_value = iter([Checked("Tree", "aaa", expected)])
+    monkeypatch.setattr(sys, "argv", ["neogit", "fsck", "--kind=Tree", "--limit=5"])
+
+    with pytest.raises(SystemExit) as exit_info:
+        cmdline.handle_cmdline()
+
+    assert exit_info.value.code == status
+    patched_cmdline.fsck.assert_called_once_with("Tree", 5)
+    out = capsys.readouterr().out
+    assert ("Tree aaa: expected bbb" in out) == bool(status)
+    assert ("1 skipped" if expected is None else f"1 checked, {status} mismatches") in out

@@ -6,6 +6,8 @@ Usage:
   neogit [options] commit <name> [branch <branch>] [--unique] [--before=<commit>]
   neogit [options] branch <name> <commit>
   neogit [options] diff <ref1> <ref2>
+  neogit [options] log [<branch>]
+  neogit [options] fsck [--kind=<kind>] [--limit=<count>]
 ```
 
 ## Global options
@@ -22,7 +24,7 @@ Usage:
 
 ### `neogit init`
 
-Creates uniqueness constraints in Neo4j and the storage bucket/container. Idempotent — safe to run again.
+Creates uniqueness constraints and the `filesystem` manifest in Neo4j, and the storage bucket/container. Idempotent — safe to run again.
 
 ### `neogit commit <name>`
 
@@ -51,6 +53,23 @@ Directory entries are not shown — only the files inside them.
 
 See [How-to / Diff two commits](../how-to/diff-commits.md) for examples.
 
+### `neogit fsck`
+
+Recomputes the hash of every node that can have children (`Tree`, and the containers of the extracted resources) from
+the names and hashes of its children, and prints the nodes that have another hash. The exit status is 1 if there is
+one. Nothing is written.
+
+| Flag | Effect |
+|---|---|
+| `--kind=<kind>` | Check only this kind of node, for example `Tree` |
+| `--limit=<count>` | Check at most this number of nodes of each kind |
+
+Nodes that never have children (`Blob`, registry values, ...) are not checked: what they hash is not all in the graph.
+Kinds with their own hash function are skipped when the package that defines them is not installed.
+
+A `Tree` mismatch is not always a corruption, see
+[Merkle design](../explanation/merkle-design.md#why-the-children-are-sorted).
+
 ## Exit behavior
 
-On any unhandled exception the CLI drops into an `ipdb` post-mortem session (see `neogit/entrypoint/cmdline.py::post_mortem`). Combine with `--debug` to see the full stack trace.
+On any unhandled exception the CLI drops into an `ipdb` post-mortem session (see `neogit/entrypoint/cmdline.py::post_mortem`), then exits with status 1. Combine with `--debug` to see the full stack trace.
