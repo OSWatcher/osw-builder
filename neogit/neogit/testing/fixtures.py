@@ -31,7 +31,7 @@ from neogit.object_storage import FakeObjectStorage, LibcloudObjectStorage, Obje
 from neogit.service import Neogit
 
 NEO4J_VERSION = "5.26"
-MINIO_VERSION = "RELEASE.2024-02-13T15-35-11Z"
+MINIO_VERSION = "RELEASE.2026-08-04T00-00-00Z"
 DEFAULT_USERNAME = "neo4j"
 DEFAULT_PASSWORD = "admin"
 # Point to tests/data directory from neogit/testing/fixtures.py
@@ -104,6 +104,12 @@ def sha1sum(data: bytes) -> str:
     return hash.hexdigest()
 
 
+def published_port(container: str, port: int) -> int:
+    """Host port of a container port"""
+    output = subprocess.check_output(["docker", "port", container, f"{port}/tcp"], text=True)
+    return int(output.splitlines()[0].rsplit(":", 1)[1])
+
+
 def random_name():
     """Generates a random name"""
     length = 8
@@ -128,8 +134,11 @@ def start_neo4j_db(pytestconfig):
     # choose random name or default name if persistent
     if not pytestconfig.getoption("persistdb"):
         cont_name = random_name()
+        # let Docker choose free host ports
+        publish = ["--publish=127.0.0.1::7474", "--publish=127.0.0.1::7687"]
     else:
         cont_name = DEFAULT_NEO4J_DB_NAME
+        publish = ["--publish=7474:7474", "--publish=7687:7687"]
     # try to start it
     cmdline = ["docker", "start", cont_name]
     try:
@@ -140,8 +149,7 @@ def start_neo4j_db(pytestconfig):
             "docker",
             "run",
             "--detach",
-            "--publish=7474:7474",
-            "--publish=7687:7687",
+            *publish,
             "--env",
             "NEO4J_AUTH=none",
             f"--name={cont_name}",
@@ -151,9 +159,13 @@ def start_neo4j_db(pytestconfig):
     # update dynaconf settings for tests
     settings.neo4j.proto = "bolt"
     settings.neo4j.host = "localhost"
-    settings.neo4j.port = 7687
+    settings.neo4j.port = published_port(cont_name, 7687)
     settings.neo4j.user = "neo4j"
     settings.neo4j.password = "neo4j"
+    # computed from the default port if the settings were already read
+    settings.neo4j.url = f"bolt://localhost:{settings.neo4j.port}"
+    settings.neo4j.url_full = f"bolt://neo4j:neo4j@localhost:{settings.neo4j.port}"
+    settings.neo4j.http_url = f"http://localhost:{published_port(cont_name, 7474)}"
     # set neomodel config url
     neomodel_db.set_connection(settings.neo4j.url_full)
     yield cont_name
@@ -289,13 +301,15 @@ def minio_db(pytestconfig):
     # choose random name or default name if persistent
     key = "minioadmin"
     secret = "minioadmin"
-    port = 9000
     host = "127.0.0.1"
     secure = False
     if not pytestconfig.getoption("persistdb"):
         cont_name = random_name()
+        # let Docker choose free host ports
+        publish = ["--publish=127.0.0.1::9000"]
     else:
         cont_name = DEFAULT_MINIO_DB_NAME
+        publish = ["--publish=9000:9000", "--publish=9001:9001"]
     # try to start container
     cmdline = ["docker", "start", cont_name]
     try:
@@ -307,8 +321,7 @@ def minio_db(pytestconfig):
             "docker",
             "run",
             "--detach",
-            f"--publish=9000:{port}",
-            "--publish=9001:9001",
+            *publish,
             f"--name={cont_name}",
         ]
         if pytestconfig.getoption("minio_volume"):
@@ -321,7 +334,7 @@ def minio_db(pytestconfig):
             )
         cmdline.extend(
             [
-                f"minio/minio:{MINIO_VERSION}",
+                f"pgsty/minio:{MINIO_VERSION}",
                 "server",
                 "/data",
                 # minio web console uses a dynamic port by default
@@ -336,7 +349,7 @@ def minio_db(pytestconfig):
     settings.object.key = key
     settings.object.secret_key = secret
     settings.object.host = host
-    settings.object.port = port
+    settings.object.port = published_port(cont_name, 9000)
     settings.object.secure = secure
     yield
     if not pytestconfig.getoption("persistdb"):
