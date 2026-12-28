@@ -26,6 +26,7 @@ attrs = "^23.2.0"
 ansible-runner = "^2.4.0"
 ansible = "^11.2.0"
 pywinrm = "^0.5.0"
+requests = "^2.32.0"
 
 [tool.poetry.group.dev.dependencies]
 poethepoet = "^0.26.1"
@@ -40,6 +41,7 @@ ipdb = "^0.13.13"
 types-docopt = "^0.6.11.20241107"
 types-docker = "^7.1.0.20250705"
 types-appdirs = "^1.4.3.5"
+types-PyYAML = "^6.0.0"
 
 
 [tool.poetry.group.docs.dependencies]
