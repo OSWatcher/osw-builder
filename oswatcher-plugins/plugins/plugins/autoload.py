@@ -50,6 +50,10 @@ REACH = {
 }
 # AF_ALG asks for a module by its name, algif-<type>: there is no alias to find
 ALGIF = "algif"
+# So does traffic control before Linux 6.9, which gave its modules an alias: act_<kind>, then net-act-<kind>
+TRAFFIC_CONTROL = {"act": "net-act", "cls": "net-cls", "sch": "net-sch"}
+# What still has no alias, because it is not the name of a kind: parts of other modules, and teql0
+NOT_A_KIND = re.compile("act_meta_|sch_mqprio_lib|sch_teql")
 
 # Before Linux 5.2, modules.builtin only has the names of what is built in, not the aliases. These are the modules that
 # the distributions built in, among those with an alias for a socket, a filesystem or a tty
@@ -74,7 +78,6 @@ BUILTIN_ALIASES = {
 
 # The kernel gave another name to the same module: a row has the last one, or it would be removed and added
 RENAMED = {
-    ("fs", "autofs4"): "autofs",
     ("fs", "overlayfs"): "overlay",
     ("net-pf", "af_802154"): "ieee802154_socket",
     ("net-pf", "af_rxrpc"): "rxrpc",
@@ -101,6 +104,11 @@ def _trigger(alias: str) -> Optional[str]:
     return match[2] if match else None
 
 
+def _class(alias: str) -> str:
+    """The trigger of what the kernel asks for, which is an alias or the name of a module"""
+    return _trigger(alias) or TRAFFIC_CONTROL.get(alias.partition("_")[0], ALGIF)
+
+
 def _version(kernel: str) -> List[Tuple[int, str]]:
     return [(int(part), "") if part.isdigit() else (-1, part) for part in re.findall(r"\d+|\D+", kernel)]
 
@@ -117,13 +125,18 @@ def newest_kernel(files: Sequence[Source]) -> Dict[str, str]:
     return {name: read_text(file) for name, file in kernels[max(complete, key=_version)].items()}
 
 
-def _module_names(paths: Iterator[str]) -> Set[str]:
-    """kernel/crypto/algif_hash.ko.xz -> algif_hash"""
+def _modules(kernel: Mapping[str, str], name: str) -> Set[str]:
+    """The modules that a file of depmod has a line for: kernel/crypto/algif_hash.ko.xz is algif_hash"""
+    paths = (line.partition(":")[0] for line in kernel.get(name, "").split("\n"))
     return {_same(PurePosixPath(path).name.partition(".ko")[0]) for path in paths if ".ko" in path}
 
 
 def _algif(modules: Set[str]) -> Set[Alias]:
     return {(module.replace("_", "-", 1), module) for module in modules if module.startswith(f"{ALGIF}_")}
+
+
+def _traffic_control(modules: Set[str]) -> Set[Alias]:
+    return {(m, m) for m in modules if m.partition("_")[0] in TRAFFIC_CONTROL and not NOT_A_KIND.match(m)}
 
 
 def loadable_aliases(kernel: Mapping[str, str], rules: Sequence[Rule]) -> Set[Alias]:
@@ -132,7 +145,7 @@ def loadable_aliases(kernel: Mapping[str, str], rules: Sequence[Rule]) -> Set[Al
         words = line.split()
         if len(words) == 3 and words[0] == "alias" and _trigger(words[1]):
             found.add((words[1], _same(words[2])))
-    modules = _module_names(line.partition(":")[0] for line in kernel.get("modules.dep", "").split("\n"))
+    modules = _modules(kernel, "modules.dep")
     for rule in rules:
         # a distribution can add some. The ones to "off" lead to no module
         if rule["command"] == "alias" and _trigger(rule["target"]) and _same(rule["args"]) in modules:
@@ -141,7 +154,7 @@ def loadable_aliases(kernel: Mapping[str, str], rules: Sequence[Rule]) -> Set[Al
 
 
 def builtin_aliases(kernel: Mapping[str, str]) -> Set[Alias]:
-    modules = _module_names(iter(kernel.get("modules.builtin", "").split("\n")))
+    modules = _modules(kernel, "modules.builtin")
     found = _algif(modules)
     if "modules.builtin.modinfo" not in kernel:
         return found | {(alias, module) for module in modules for alias in BUILTIN_ALIASES.get(module, ())}
@@ -181,11 +194,12 @@ class AutoloadExtractor:
 
     manifest = Manifest(
         name="autoload",
-        version=2,
+        version=3,
         kinds={
             "AutoloadModule": {
                 "trigger": Prop("string"),
                 "module": Prop("string"),
+                "old_name": Prop("string"),
                 "state": Prop("string"),
                 "reach": Prop("string"),
                 "blocked_by": Prop("string"),
@@ -210,15 +224,22 @@ class AutoloadExtractor:
             for file in overriding(files, MODPROBE_FOLDERS)
             for rule in parse_rules(read_text(file))
         ]
+        loadable, included = loadable_aliases(kernel, rules), builtin_aliases(kernel)
+        if not any(_trigger(alias) in TRAFFIC_CONTROL.values() for alias, _ in loadable | included):
+            loadable |= _traffic_control(_modules(kernel, "modules.dep"))
+            included |= _traffic_control(_modules(kernel, "modules.builtin"))
         rows: DefaultDict[Tuple[str, str], Dict[str, Optional[Rule]]] = defaultdict(dict)
-        for alias, module in loadable_aliases(kernel, rules):
-            rows[_trigger(alias) or ALGIF, module][alias] = blocker(alias, module, rules)
+        for alias, module in loadable:
+            rows[_class(alias), module][alias] = blocker(alias, module, rules)
         builtin: DefaultDict[Tuple[str, str], Set[str]] = defaultdict(set)
-        for alias, module in builtin_aliases(kernel):
-            builtin[_trigger(alias) or ALGIF, module].add(alias)
+        for alias, module in included:
+            builtin[_class(alias), module].add(alias)
         for trigger, module in sorted({*rows, *builtin}):
             row = trigger, module
-            props = {"trigger": trigger, "module": module, "reach": REACH.get(trigger, "other")}
+            name = RENAMED.get(row, module)
+            props = {"trigger": trigger, "module": name, "reach": REACH.get(trigger, "other")}
+            if name != module:
+                props["old_name"] = module
             if row in builtin:
                 # there is nothing to load: modprobe cannot block it
                 props.update(state="builtin", aliases=" ".join(sorted(builtin[row])))
@@ -228,4 +249,4 @@ class AutoloadExtractor:
                 if all(blockers):
                     texts = [f"{rule['command']} {rule['target']} ({rule['file']})" for rule in blockers if rule]
                     props.update(state="blocked", blocked_by=", ".join(dict.fromkeys(texts)))
-            yield Item("AutoloadModule", f"{trigger} {RENAMED.get(row, module)}", props)
+            yield Item("AutoloadModule", f"{trigger} {name}", props)

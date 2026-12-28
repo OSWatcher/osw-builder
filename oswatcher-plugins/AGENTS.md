@@ -39,9 +39,9 @@ Without a name, all of them run except `strings`. `-f` extracts again what is al
 | `dbus` | `dbus.py` | Linux: activation files and policies of the system bus |
 | `systemd` | `systemd.py` | Linux: units of the system manager, without the drop-ins |
 | `autoload` | `autoload.py` | Linux, whole system: modules that the kernel can load by itself, or that are built in |
-| `services` | `services.py` | Linux, whole system: systemd services with their drop-ins, one column per sandboxing directive |
+| `services` | `services.py` | Linux, whole system: systemd services with their drop-ins, one column per sandboxing directive, and what the socket units listen on |
 | `bus` | `bus.py` | Linux, whole system: names of the D-Bus system bus, and whether any user can call them |
-| `sudo` | `sudo.py` | Linux: rules and defaults of `sudoers` |
+| `sudo` | `sudo.py` | Linux, whole system: rules and defaults of `sudoers` and what it includes |
 | `elf` | `elf.py` | Selects by MIME type. Executables and shared objects, not kernel modules |
 | `pe` | `pe.py` | Selects by MIME type. Not the files without code (`.mui`) |
 | `bootimage` | `bootimage.py` | PE files with an EFI subsystem. Two instances: by MIME type, and by path for what libmagic does not recognise |

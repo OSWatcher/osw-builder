@@ -7,7 +7,7 @@ import pytest
 from plugins.plugins.autoload import AutoloadExtractor
 from plugins.plugins.bus import BusExtractor
 from plugins.plugins.services import ServicesExtractor
-from plugins.plugins.sudo import SudoExtractor, parse_sudoers
+from plugins.plugins.sudo import SudoExtractor
 from tests.golden import FileSource
 
 
@@ -85,9 +85,16 @@ alias iso9660 isofs
 
 
 def test_a_renamed_module_is_the_same_row(extract):
-    before = extract(AutoloadExtractor(), kernel("alias net-pf-33 af-rxrpc\n"))
+    files = kernel("alias net-pf-33 af-rxrpc\n")
+    before = extract(AutoloadExtractor(), files)
     after = extract(AutoloadExtractor(), kernel("alias net-pf-33 rxrpc\n"))
-    assert before["net-pf rxrpc"] == {**after["net-pf rxrpc"], "module": "af_rxrpc"}
+    assert after["net-pf rxrpc"]["module"] == "rxrpc"
+    assert before["net-pf rxrpc"] == {**after["net-pf rxrpc"], "old_name": "af_rxrpc"}
+    # modprobe only knows the old one
+    files["/etc/modprobe.d/a.conf"] = "blacklist rxrpc\n"
+    assert extract(AutoloadExtractor(), files) == before
+    files["/etc/modprobe.d/a.conf"] = "blacklist af_rxrpc\n"
+    assert states(extract(AutoloadExtractor(), files)) == {"net-pf rxrpc": "blocked"}
 
 
 def test_modprobe_can_block_a_module(extract):
@@ -164,6 +171,35 @@ def test_af_alg_loads_a_module_by_its_name(extract):
     }
     assert rows["algif algif_aead"]["aliases"] == "algif-aead"
     assert {row["reach"] for row in rows.values()} == {"socket"}
+
+
+TRAFFIC_CONTROL = ("act_gact", "act_meta_mark", "cls_flower", "sch_fq", "sch_mqprio_lib", "sch_teql", "sch_new")
+
+
+def test_traffic_control_modules_do_not_depend_on_the_version_of_the_kernel(extract):
+    """Before Linux 6.9, the kernel asks for them by name"""
+    modules = [f"net/sched/{name}" for name in TRAFFIC_CONTROL]
+    before = kernel("alias net-pf-33 rxrpc\n", modules=modules[:-1], builtin=("net/sched/cls_cgroup",), modinfo=())
+    aliases = "alias net-act-gact act_gact\nalias net-cls-flower cls_flower\nalias net-sch-fq sch_fq\n"
+    # a module that nobody gave an alias to cannot be loaded any more
+    modinfo = ("cls_cgroup.alias=net-cls-cgroup",)
+    after = kernel(aliases, modules=modules, builtin=("net/sched/cls_cgroup",), modinfo=modinfo)
+    old, new = extract(AutoloadExtractor(), before), extract(AutoloadExtractor(), after)
+    assert old.pop("net-pf rxrpc")
+    assert states(new) == {
+        "net-act act_gact": "loadable",
+        "net-cls cls_cgroup": "builtin",
+        "net-cls cls_flower": "loadable",
+        "net-sch sch_fq": "loadable",
+    }
+    assert new["net-sch sch_fq"]["reach"] == "netlink admin"
+    assert old == {name: {**row, "aliases": row["module"]} for name, row in new.items()}
+    # a blacklist does not stop what is asked for by name
+    before["/etc/modprobe.d/a.conf"] = "blacklist sch_fq\ninstall act_gact /bin/false\n"
+    after["/etc/modprobe.d/a.conf"] = before["/etc/modprobe.d/a.conf"]
+    old, new = states(extract(AutoloadExtractor(), before)), states(extract(AutoloadExtractor(), after))
+    assert (old["net-sch sch_fq"], old["net-act act_gact"]) == ("loadable", "blocked")
+    assert (new["net-sch sch_fq"], new["net-act act_gact"]) == ("blocked", "blocked")
 
 
 def test_nothing_blocks_what_is_built_in(extract):
@@ -258,6 +294,81 @@ def test_who_runs_a_service(extract):
     users = {"": "root", "User=0": "root", "DynamicUser=yes": "dynamic", "User=a\nDynamicUser=yes": "a"}
     files = {f"{UNITS}/{i}.service": f"[Service]\n{text}\n" for i, text in enumerate(users)}
     assert [row["user"] for row in extract(ServicesExtractor(), files).values()] == list(users.values())
+
+
+def test_what_a_socket_unit_listens_on(extract):
+    files = {
+        f"{UNITS}/a.service": "[Service]\nUser=a\n",
+        "/etc/systemd/system/a.socket": f"{UNITS}/a.socket",
+        f"{UNITS}/a.socket": """\
+[Socket]
+ListenStream=/run/wrong
+ListenDatagram=
+ListenStream=%t/a
+ListenSequentialPacket=/run/b
+ListenStream=/run/b
+ListenStream=/run/b
+ListenStream=@a
+ListenStream=22
+ListenNetlink=audit 1
+ListenSpecial=/dev/a
+""",
+        "/etc/systemd/system/a.socket.d/a.conf": "[Socket]\nListenFIFO=/run/c\nSocketMode=0660\nSocketGroup=adm\n",
+        # who has the file does not say who can connect to it
+        f"{UNITS}/b.socket": "[Socket]\nListenStream=/run/d\nSocketMode=666\nSocketUser=b\nService=alias.service\n",
+        f"{UNITS}/alias.service": "a.service",
+        f"{UNITS}/masked.socket": "/dev/null",
+        f"{UNITS}/no.socket": "[Unit]\nDescription=nothing\n",
+    }
+    rows = extract(ServicesExtractor(), files)
+    del rows["a.service"]
+    a = {"socket": "a.socket", "service": "a.service", "service_user": "a"}
+    file = {"mode": "0660", "user": "root", "group": "adm", "any_user": 0}
+    expected = [
+        ("stream", "/run/a", file),
+        ("sequential packet", "/run/b", file),
+        ("stream", "/run/b", file),
+        ("stream", "@a", {}),
+        ("stream", "22", {}),
+        ("netlink", "audit 1", {}),
+        ("special file", "/dev/a", {}),
+        ("fifo", "/run/c", file),
+    ]
+    assert rows == {
+        **{f"a.socket {k} {address}": {**a, "kind": k, "address": address, **more} for k, address, more in expected},
+        "b.socket stream /run/d": {
+            **a,
+            "socket": "b.socket",
+            "kind": "stream",
+            "address": "/run/d",
+            "mode": "0666",
+            "user": "b",
+            "any_user": 1,
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    "unit, directives, service, user",
+    [
+        ("a.socket", "", "a.service", "one"),
+        ("a.socket", "Accept=yes", "a@.service", "each"),
+        ("a.socket", "Accept=no", "a.service", "one"),
+        ("a@.socket", "", "a@.service", "each"),
+        ("b.socket", "Service=a@%i.service", "a@.service", "each"),
+        ("b.socket", "", "b.service", None),
+    ],
+)
+def test_what_a_socket_unit_starts(extract, unit, directives, service, user):
+    files = {
+        f"{UNITS}/a.service": "[Service]\nUser=one\n",
+        f"{UNITS}/a@.service": "[Service]\nUser=each\n",
+        f"{UNITS}/{unit}": f"[Socket]\nListenStream=/run/a\n{directives}\n",
+    }
+    row = extract(ServicesExtractor(), files)[f"{unit} stream /run/a"]
+    # by default, any user can connect
+    assert (row["mode"], row["user"], row["group"], row["any_user"]) == ("0666", "root", "root", 1)
+    assert (row["service"], row.get("service_user")) == (service, user)
 
 
 BUS = "/usr/share/dbus-1"
@@ -357,7 +468,7 @@ def test_who_runs_what_the_bus_starts(extract):
     assert {row["activatable"] for row in rows.values()} == {1}
 
 
-def test_sudo_rules():
+def test_sudo_rules(extract):
     text = """\
 # User_Alias	ADMINS = a, b
 User_Alias ADMINS = a, b
@@ -370,8 +481,9 @@ debian ALL = NOPASSWD: ALL
     PASSWD: /bin/c
 not a rule
 """
-    rules = {item.name: dict(item.props) for item in parse_sudoers(text)}
-    everything = {"host": "ALL", "command": "ALL"}
+    file = "/etc/sudoers"
+    rules = extract(SudoExtractor(), {file: text})
+    everything = {"host": "ALL", "command": "ALL", "file": file}
     assert rules == {
         "root ALL=(ALL:ALL) ALL": {"who": "root", "runas": "ALL:ALL", "nopasswd": 0, **everything},
         "ALL ALL=(ALL) ALL": {"who": "ALL", "runas": "ALL", "nopasswd": 0, **everything},
@@ -383,21 +495,26 @@ not a rule
                 "runas": "www,db:web",
                 "nopasswd": nopasswd,
                 "command": command,
+                "file": file,
             }
             for command, nopasswd in (("/bin/a", 0), ("/bin/b -x", 1), ("/bin/c", 0))
         },
     }
 
 
-def test_sudo_defaults():
+def test_sudo_defaults(extract):
     text = """\
 Defaults targetpw   # ask for the password of root
 Defaults    !visiblepw, env_keep += "A, B"
 Defaults:root secure_path = /bin
 Defaults!/usr/sbin/visudo env_reset
 """
-    assert [(item.kind, item.name, dict(item.props)) for item in parse_sudoers(text)] == [
-        ("SudoDefault", f"Defaults{scope} {setting}", {**({"scope": scope} if scope else {}), "setting": setting})
+    assert extract(SudoExtractor(), {"/usr/etc/sudoers": text}) == {
+        f"Defaults{scope} {setting}": {
+            **({"scope": scope} if scope else {}),
+            "setting": setting,
+            "file": "/usr/etc/sudoers",
+        }
         for scope, setting in (
             ("", "targetpw"),
             ("", "!visiblepw"),
@@ -405,12 +522,35 @@ Defaults!/usr/sbin/visudo env_reset
             (":root", "secure_path=/bin"),
             ("!/usr/sbin/visudo", "env_reset"),
         )
+    }
+
+
+def test_sudo_only_reads_what_is_included(extract):
+    def rule(user):
+        return f"{user} ALL=(ALL) ALL\n"
+
+    files = {
+        "/etc/sudoers": rule("main") + "#includedir /etc/sudoers.d\n@include sudoers.d/a.first\n" + rule("main"),
+        "/etc/sudoers.d/90-cloud": rule("cloud") + "@includedir /etc/sudoers.d\n",
+        "/etc/sudoers.d/a.first": rule("named"),
+        "/etc/sudoers.d/a.rpmsave": rule("wrong"),
+        "/etc/sudoers.d/a~": rule("wrong"),
+        "/usr/etc/sudoers": rule("wrong") + "@includedir /usr/etc/sudoers.d\n",
+        "/usr/etc/sudoers.d/a": rule("wrong"),
+    }
+    rows = extract(SudoExtractor(), files)
+    assert [(name, row["file"]) for name, row in rows.items()] == [
+        ("main ALL=(ALL) ALL", "/etc/sudoers"),
+        ("cloud ALL=(ALL) ALL", "/etc/sudoers.d/90-cloud"),
+        ("named ALL=(ALL) ALL", "/etc/sudoers.d/a.first"),
+        ("main ALL=(ALL) ALL#2", "/etc/sudoers"),
     ]
-
-
-@pytest.mark.parametrize("name, count", [("90-cloud", 1), ("a.rpmsave", 0), ("a~", 0)])
-def test_sudo_ignores_backups(tmp_path, name, count):
-    (tmp_path / name).write_text("a ALL=(ALL) ALL\n")
-    path = PurePosixPath("/etc/sudoers.d", name)
-    assert SudoExtractor().select.matches(path)
-    assert len(list(SudoExtractor().extract(FileSource(tmp_path / name, path)))) == count
+    # a copy elsewhere is not a configuration
+    assert not SudoExtractor().select.matches(PurePosixPath("/usr/share/sudo-common/sudoers"))
+    del files["/etc/sudoers"]
+    assert [row["file"] for row in extract(SudoExtractor(), files).values()] == [
+        "/usr/etc/sudoers",
+        "/usr/etc/sudoers.d/a",
+    ]
+    del files["/usr/etc/sudoers"]
+    assert extract(SudoExtractor(), files) == {}

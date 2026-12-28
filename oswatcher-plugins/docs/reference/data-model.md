@@ -234,36 +234,52 @@ of the newest kernel of the system, and the files of `modprobe.d`. Attached to t
 
 | Relationship | `name` |
 |---|---|
-| `(Tree)-[:HAS_AUTOLOAD_MODULE]->(AutoloadModule)` | `<trigger> <module>`, without the version of the kernel. A module that the kernel renamed (`af_rxrpc`, now `rxrpc`) has its last name here |
+| `(Tree)-[:HAS_AUTOLOAD_MODULE]->(AutoloadModule)` | `<trigger> <module>`, without the version of the kernel. A module that the kernel renamed (`af_rxrpc`, now `rxrpc`) has its last name |
 
 | Node | Property | Type | Description |
 |---|---|---|---|
-| `AutoloadModule` | `trigger` | string | What the kernel asks for: `net-pf`, `fs`, `tty-ldisc`, ... `algif` is for the modules that `AF_ALG` asks for by name. The aliases of devices are only in `kmod` |
-| | `module` | string | Its name in this kernel, with `_`, never `-` |
+| `AutoloadModule` | `trigger` | string | What the kernel asks for: `net-pf`, `fs`, `tty-ldisc`, ... `algif` is for the modules that `AF_ALG` asks for by name, and `net-act`, `net-cls` and `net-sch` for traffic control, which did the same before Linux 6.9. The aliases of devices are only in `kmod` |
+| | `module` | string | The same name as in the edge, with `_`, never `-` |
+| | `old_name` | string | Its name in this kernel, for modprobe, when it is not `module` |
 | | `state` | string | `loadable`, `blocked` by a rule of modprobe, or `builtin`: always there, and no rule can block it |
 | | `reach` | string | How an ordinary user could trigger it: `socket`, `mount`, `tty`, `netlink admin` or `other` |
 | | `blocked_by` | string | The rules, with their files |
-| | `aliases` | string | The aliases of this trigger, `net-pf-33` |
+| | `aliases` | string | What the kernel asks for: the aliases of this trigger (`net-pf-33`), or the name of the module |
 
 - `reach` is a table made by hand, and an **upper bound**: capabilities, user namespaces, sysctl or an LSM decide too.
 - A module that is only blocked for some of its aliases is `loadable`.
+- **A module that a distribution keeps from being loaded by removing its alias from the kernel has no row**, like one that never
+  had an alias: Debian does it for `rds`, `ax25`... No file of the image tells one from the other.
+- Traffic control is the only one of the classes requested by name that has rows without an alias, with `algif`. The kernel also
+  asks by name for some modules of netfilter (`xt_*`) and of TCP (`tcp_*`): they are not listed.
 - What is compiled without the option to be a module is in none of these files. Before Linux 5.2 nothing tells the aliases
   of what is built in: only the ones listed in `autoload.py` have a row. CentOS 6 has no `modules.builtin`.
 
 ## services
 
-One row per service of the systemd system manager, with its drop-ins. Attached to the root `Tree`. Without the other names
-of a service, the masked ones, and the links to a file outside of the `systemd/system` directories.
+One row per service of the systemd system manager, and one per address that a socket unit listens on, with their drop-ins.
+Attached to the root `Tree`. Without the other names of a unit, the masked ones, and the links to a file outside of the
+`systemd/system` directories.
 
 | Relationship | `name` |
 |---|---|
 | `(Tree)-[:HAS_SYSTEMD_SERVICE]->(SystemdService)` | `ssh.service` |
+| `(Tree)-[:HAS_SYSTEMD_SOCKET]->(SystemdSocket)` | `<unit> <kind> <address>`: `cups.socket stream /run/cups/cups.sock` |
 
 | Node | Property | Type | Description |
 |---|---|---|---|
 | `SystemdService` | `service` | string | Same as the name |
 | | `user` | string | `root` by default, `dynamic` for `DynamicUser=` without a name |
 | | `ProtectSystem`, `PrivateTmp`, `SystemCallFilter`, ... | string | The directives of `systemd.exec` that confine a service, absent when they are not set. Booleans are `yes` or `no`, and the values of a list are separated by spaces |
+| `SystemdSocket` | `socket` | string | The unit |
+| | `kind` | string | `stream`, `datagram`, `sequential packet`, `fifo`, `netlink`, `message queue`, `special file` or `usb function` |
+| | `address` | string | A path (`%t` is `/run`), a port with or without an address, or a name in the abstract namespace: `@name` |
+| | `mode`, `user`, `group` | string | Of the file that systemd creates. Absent for the other addresses. `group` is also absent when only the user is set: it is then the one of the user |
+| | `any_user` | integer | Flag: whether the mode lets everybody write, which is what connecting needs. Absent with `mode`: any local user can connect to an abstract name |
+| | `service` | string | What a connection starts, the template of an instance |
+| | `service_user` | string | `user` of this service. Absent when it is not in the image |
+
+`any_user` is an **upper bound**: a directory above the file, or the service, can refuse. A unit with two addresses has two rows.
 
 The drop-ins of one instance (`getty@tty1.service.d`) are not read.
 
@@ -288,19 +304,22 @@ Attached to the root `Tree`.
 
 ## sudo
 
-`/etc/sudoers` and `/etc/sudoers.d`, also in `/usr/etc`. The aliases of a file (`User_Alias`) are not replaced.
+What sudo reads: `/etc/sudoers`, or `/usr/etc/sudoers` without it, and the files that it includes, in this order. A copy in
+`/usr/share` does not count. Attached to the root `Tree`. The aliases of a file (`User_Alias`) are not replaced.
 
 | Relationship | `name` |
 |---|---|
-| `(Blob)-[:HAS_SUDO_RULE]->(SudoRule)` | The rule, one per command |
-| `(Blob)-[:HAS_SUDO_DEFAULT]->(SudoDefault)` | The setting |
+| `(Tree)-[:HAS_SUDO_RULE]->(SudoRule)` | The rule, one per command |
+| `(Tree)-[:HAS_SUDO_DEFAULT]->(SudoDefault)` | The setting |
 
 | Node | Property | Type | Description |
 |---|---|---|---|
 | `SudoRule` | `who`, `host`, `runas`, `command` | string | |
 | | `nopasswd` | integer | 1 if no password is asked |
+| | `file` | string | Where it is |
 | `SudoDefault` | `setting` | string | `targetpw`: a rule for `ALL` then asks for the password of root |
 | | `scope` | string | `:user`, `@host`, `!command` or `>runas`. Absent when it is for all |
+| | `file` | string | Where it is |
 
 ## elf
 
@@ -320,13 +339,16 @@ absent. The flags are 0 or 1, and have the meaning of [checksec.py](https://gith
 | | `machine` | string | `x86_64`, `aarch64`, ... |
 | | `pie` | integer | Absent for a shared library |
 | | `relro` | string | `none`, `partial` or `full` |
-| | `canary`, `nx`, `stripped` | integer | Flags |
+| | `canary` | integer | Flag: a function has a stack protector. `__stack_chk_fail` tells, or on x86-64 a read of the canary in `.text`: a static program, or one whose only such function never returns, does not name `__stack_chk_fail` |
+| | `stack` | string | `executable` or `not executable`, from the `GNU_STACK` header, or `no header`: the kernel then decides, by architecture |
+| | `stripped` | integer | Flag |
 | | `cet_ibt`, `cet_shstk` | integer | Flags, x86 only |
 | | `fortified` | integer | Number of imported `*_chk` functions |
 | | `fortifiable` | integer | Number of imported functions that have such a variant in glibc, and are called without it. A fortified binary has some: the compiler keeps a call that it proves safe, or cannot check. With `fortified` = 0 too, there is nothing to fortify |
 | | `rpath`, `runpath`, `interp`, `build_id` | string | |
 | | `comment` | string | The compilers, from `.comment`, separated by `; ` |
 | | `go` | integer | Flag: linked by Go. Its own code has no canary, by design |
+| | `rust` | integer | Flag: has the standard library of Rust, whose panic messages have the path of its sources, so at least a part of it is in Rust. The compiler gives no canary to this part, and calls no `*_chk` function |
 | | `ifunc` | integer | Number of `GNU_IFUNC` symbols |
 | | `init_array` | integer | Number of constructors |
 | | `text_size`, `bss_size` | integer | Size of `.text` and `.bss` |

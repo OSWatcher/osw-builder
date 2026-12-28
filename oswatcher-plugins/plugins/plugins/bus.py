@@ -115,7 +115,7 @@ def _owners(policies: Sequence[Policy]) -> Dict[str, str]:
 
 def _activatable(files: Sequence[Source]) -> Dict[str, str]:
     """The names that the bus starts a service for, and the user who runs it"""
-    units, aliases = services.read_services(files)
+    units, aliases = services.read_units(files)
     found = {}
     for file in files:
         if file.path.parent.name != "system-services":
