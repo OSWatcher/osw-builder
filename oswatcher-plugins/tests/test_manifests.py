@@ -46,12 +46,13 @@ ELF = """
   "version": 1,
   "kinds": {
     "Elf": {"props": {
-      "type": {"type": "string"}, "machine": {"type": "string"}, "pie": {"type": "int"}, "relro": {"type": "string"},
-      "canary": {"type": "int"}, "nx": {"type": "int"}, "fortified": {"type": "int"}, "cet_ibt": {"type": "int"},
-      "cet_shstk": {"type": "int"}, "rpath": {"type": "string"}, "runpath": {"type": "string"},
+      "type": {"type": "string"}, "machine": {"type": "string"}, "pie": {"type": "int", "format": "flag"},
+      "relro": {"type": "string"}, "canary": {"type": "int", "format": "flag"}, "nx": {"type": "int", "format": "flag"},
+      "fortified": {"type": "int"}, "cet_ibt": {"type": "int", "format": "flag"},
+      "cet_shstk": {"type": "int", "format": "flag"}, "rpath": {"type": "string"}, "runpath": {"type": "string"},
       "interp": {"type": "string"}, "build_id": {"type": "string"}, "comment": {"type": "string"},
       "ifunc": {"type": "int"}, "init_array": {"type": "int"}, "text_size": {"type": "int"},
-      "bss_size": {"type": "int"}, "stripped": {"type": "int"}
+      "bss_size": {"type": "int"}, "stripped": {"type": "int", "format": "flag"}
     }},
     "ElfNeeded": {"props": {"lib": {"type": "string"}}},
     "ElfImport": {"props": {"symbol": {"type": "string"}, "version": {"type": "string"}}},
@@ -75,16 +76,21 @@ PE = """
   "version": 1,
   "kinds": {
     "Pe": {"props": {
-      "machine": {"type": "string"}, "subsystem": {"type": "string"}, "dll": {"type": "int"},
-      "dynamic_base": {"type": "int"}, "high_entropy_va": {"type": "int"}, "nx_compat": {"type": "int"},
-      "guard_cf": {"type": "int"}, "force_integrity": {"type": "int"}, "appcontainer": {"type": "int"},
-      "no_seh": {"type": "int"}, "safe_seh": {"type": "int"}, "gs": {"type": "int"}, "cet_compat": {"type": "int"},
+      "machine": {"type": "string"}, "subsystem": {"type": "string"},
+      "dll": {"type": "int", "format": "flag"}, "dynamic_base": {"type": "int", "format": "flag"},
+      "high_entropy_va": {"type": "int", "format": "flag"}, "nx_compat": {"type": "int", "format": "flag"},
+      "guard_cf": {"type": "int", "format": "flag"}, "force_integrity": {"type": "int", "format": "flag"},
+      "appcontainer": {"type": "int", "format": "flag"}, "no_seh": {"type": "int", "format": "flag"},
+      "safe_seh": {"type": "int", "format": "flag"}, "gs": {"type": "int", "format": "flag"},
+      "cet_compat": {"type": "int", "format": "flag"},
       "guard_flags": {"type": "string", "format": "hex"}, "linker_version": {"type": "string"},
-      "timestamp": {"type": "int"}, "pdb_name": {"type": "string"}, "signed": {"type": "int"},
+      "timestamp": {"type": "int"}, "pdb_name": {"type": "string"}, "signed": {"type": "int", "format": "flag"},
       "signer": {"type": "string"}, "file_version": {"type": "string"}, "original_filename": {"type": "string"},
       "company": {"type": "string"}
     }},
-    "PeImport": {"props": {"dll": {"type": "string"}, "function": {"type": "string"}, "delay": {"type": "int"}}},
+    "PeImport": {"props": {
+      "dll": {"type": "string"}, "function": {"type": "string"}, "delay": {"type": "int", "format": "flag"}
+    }},
     "PeExport": {"props": {
       "function": {"type": "string"}, "ordinal": {"type": "int"}, "forwarder": {"type": "string"}
     }},
