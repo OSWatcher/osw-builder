@@ -45,7 +45,7 @@ Without a name, all of them run except `strings`. `-f` extracts again what is al
 | `elf` | `elf.py` | Selects by MIME type. Executables and shared objects, not kernel modules |
 | `pe` | `pe.py` | Selects by MIME type. Not the files without code (`.mui`) |
 | `bootimage` | `bootimage.py` | PE files with an EFI subsystem, or the one of the Windows boot applications. Two instances: by MIME type, and by path for what libmagic does not recognise |
-| `revocation` | `revocation.py` | dbx updates, `dbx_info_msft*.json` and `SbatLevel.csv`, captured by `osw-builder capture_revocations` |
+| `revocation` | `revocation.py` | dbx updates, `dbx_info_msft*.json` and SBAT levels: captured by `osw-builder capture_revocations`, or in `SecureBootUpdates` of Windows |
 | `cipolicy` | `cipolicy.py` | Code integrity policies of Windows, such as the driver block list. A format or a section that is not known is an error |
 | `component` | `component.py` | Manifests of WinSxS. The ones of Windows 10 and later need `msdelta` on `PATH` and `GPLUGINS_MANIFEST_DICTIONARY` |
 | `strings` | `strings.py` | On demand: thousands of nodes per binary. Selects like `elf` and `pe` |

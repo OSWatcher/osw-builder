@@ -10,6 +10,7 @@ from uuid import UUID
 
 from neogit.resource import Edge, Item, Manifest, Prop, Select, Source
 
+from plugins.plugins.cipolicy import PATCHES
 from plugins.plugins.elf import present
 from plugins.secure_boot import (
     CERT_SHA256,
@@ -22,8 +23,13 @@ from plugins.secure_boot import (
     svn_level,
 )
 
-# the owner of the entries that are not a hash: the oldest version of a Windows boot application that can run
-SVN_OWNER = UUID("9d132b6c-59d5-4388-ab1c-185c3cb2eb92")
+# The owner of the entries that are not a hash: the oldest version of a Windows boot application that can run.
+# SVN_OWNER_GUID in https://github.com/microsoft/secureboot_objects/blob/main/scripts/utility_functions.py
+# Its end is not the one of the boot manager, 185c3cb2eb92
+SVN_OWNER = UUID("9d132b6c-59d5-4388-ab1c-185cfcb2eb92")
+PKCS7_GUID_CERTIFICATE = 0xEF1
+# what Windows 10 has in place of an update that does not exist
+NO_UPDATE = b"#\r\n"
 
 
 def _svn(value: bytes, **described: Any) -> Iterator[Item]:
@@ -41,8 +47,10 @@ def _svn(value: bytes, **described: Any) -> Iterator[Item]:
 
 def parse_update(data: bytes) -> Iterator[Item]:
     """A signed update of the variable dbx: EFI_VARIABLE_AUTHENTICATION_2, then signature lists"""
-    # a date, then a signature that starts with its size
-    (size,) = struct.unpack_from("<I", data, 16)
+    # a date, then a signature that starts with its size, version and type
+    size, _, certificate_type = struct.unpack_from("<IHH", data, 16)
+    if certificate_type != PKCS7_GUID_CERTIFICATE or 16 + size > len(data):
+        raise ValueError("this is not a signed update of a variable")
     items: Dict[Tuple[str, str], Item] = {}
     for kind, owner, content in read_signature_lists(data[16 + size :]):
         if kind == CERT_X509:
@@ -107,7 +115,7 @@ def parse_level(data: bytes) -> Iterator[Item]:
 class RevocationExtractor:
     manifest = Manifest(
         name="revocation",
-        version=2,
+        version=3,
         kinds={
             "RevokedImage": {
                 "sha256": Prop("string"),
@@ -147,16 +155,18 @@ class RevocationExtractor:
             Edge("Blob", "HAS_REVOCATION", "RequiredSvn", display="table", title="Revocations"),
         ),
     )
-    # Windows has dbx updates in System32/SecureBootUpdates
-    select = Select(paths=("dbxupdate*.bin", "dbx_info_msft*.json", "SbatLevel.csv"))
+    # Windows has dbx updates and a level in System32/SecureBootUpdates, whose dbupdate*.bin are what Secure Boot trusts
+    select = Select(paths=("dbxupdate*.bin", "dbx_info_msft*.json", "SbatLevel.csv", "SbatLevel.txt"))
 
     def extract(self, src: Source) -> Iterator[Item]:
         with src.local_path() as path:
             data = path.read_bytes()
+        if data == NO_UPDATE or data[4:8] in PATCHES:
+            return
         suffix = src.path.suffix.lower()
         if suffix == ".json":
             yield from parse_information(json.loads(data))
-        elif suffix == ".csv":
+        elif suffix in (".csv", ".txt"):
             yield from parse_level(data)
         else:
             yield from parse_update(data)

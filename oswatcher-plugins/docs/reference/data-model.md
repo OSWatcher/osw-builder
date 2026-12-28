@@ -456,7 +456,8 @@ A second child with the same name is `name#2`.
 ## revocation
 
 What Secure Boot refuses, from the three forms of the lists: the signed updates of the UEFI variable dbx, the JSON
-description of the same list by Microsoft, and the SBAT levels of shim.
+description of the same list by Microsoft, and the SBAT levels of shim. Windows has the first and the last in
+`System32/SecureBootUpdates` (`dbxupdate*.bin`, `SbatLevel.txt`): what this build can write in the firmware, not what it did.
 
 | Relationship | `name` |
 |---|---|

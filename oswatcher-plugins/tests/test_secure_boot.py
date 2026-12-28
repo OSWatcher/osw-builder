@@ -12,11 +12,13 @@ from neogit.resource import Select
 from plugins.plugins.bootimage import BootImageExtractor
 from plugins.plugins.cipolicy import CiPolicyExtractor
 from plugins.plugins.pe import PeExtractor
-from plugins.plugins.revocation import SVN_OWNER, RevocationExtractor
+from plugins.plugins.revocation import RevocationExtractor
 from plugins.secure_boot import CERT_SHA256, CERT_X509
 from tests.golden import FileSource, extract_lines
 
 OWNER = uuid4()
+# as Microsoft writes it, not as the extractor does
+SVN_OWNER = UUID("9d132b6c-59d5-4388-ab1c-185cfcb2eb92")
 BOOT_IMAGES = BootImageExtractor(Select())
 
 
@@ -402,6 +404,25 @@ def test_dbx_update(extract):
     ]
 
 
+@pytest.mark.parametrize(
+    "content",
+    [b"#\r\n", bytes(4) + b"PA30" + bytes(40), bytes(4) + b"PA31" + bytes(40)],
+    ids=["no update", "patch", "newer patch"],
+)
+def test_files_of_windows_without_an_update(extract, content):
+    assert extract(content, RevocationExtractor(), "/Windows/System32/SecureBootUpdates/dbxupdate.bin") == []
+
+
+@pytest.mark.parametrize(
+    "content",
+    [b"", bytes(100), bytes(16) + struct.pack("<IHH", 24, 0x200, 2) + bytes(16), bytes(16) + b"\x99\0\0\0\0\2\xf1\x0e"],
+    ids=["empty", "zeros", "other signature", "cut signature"],
+)
+def test_damaged_dbx_update(extract, content):
+    with pytest.raises((ValueError, struct.error)):
+        extract(content, RevocationExtractor(), "/dbxupdate.bin")
+
+
 def test_dbx_information(extract):
     known = {"filename": "shim.efi", "companyName": "Toys", "dateOfAddition": "2024-01-02"}
     image = {"authenticodeHash": "AB" * 32, **known}
@@ -432,6 +453,15 @@ def test_sbat_level_revokes_the_generations_before(extract):
     items = extract(b"sbat,1,2025021800\nshim,3\ngrub,1\ngrub.toys,2\n", RevocationExtractor(), "/SbatLevel.csv")
     assert [item.name for item in items] == ["shim,1", "shim,2", "grub.toys,1"]
     assert items[2].props == {"level": "grub.toys,1", "component": "grub.toys", "generation": 1}
+
+
+def test_sbat_level_of_windows(extract):
+    extractor, path = RevocationExtractor(), "/Windows/System32/SecureBootUpdates/SbatLevel.txt"
+    assert extractor.select.matches(PurePosixPath(path))
+    assert [item.name for item in extract(b"sbat,1,2024010900\nshim,2\ngrub,2", extractor, path)] == [
+        "shim,1",
+        "grub,1",
+    ]
 
 
 def test_references_lead_to_what_other_kinds_have():

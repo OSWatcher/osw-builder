@@ -157,7 +157,7 @@ BOOTIMAGE = """
 REVOCATION = """
 {
   "name": "revocation",
-  "version": 2,
+  "version": 3,
   "kinds": {
     "RevokedImage": {"props": {"sha256": {"type": "string"}, "machine": {"type": "string"}, "file": {"type":
       "string"}, "company": {"type": "string"}, "description": {"type": "string"}, "authority": {"type":
