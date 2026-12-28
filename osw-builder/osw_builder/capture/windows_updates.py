@@ -251,13 +251,18 @@ class Bytes:
         if file.symbol is None or file.sha256 in self.not_on_symbols:
             return False
         self.check_free(file.path)
-        try:
-            response = get(self.catalogue["symbols"] + file.symbol, method="HEAD" if self.dry else "GET")
-        except requests.HTTPError as e:
-            if e.response.status_code != 404:
-                raise
-            self.not_on_symbols.add(file.sha256)
-            return False
+        for delay in (*RETRIES[:2], None):
+            try:
+                response = get(self.catalogue["symbols"] + file.symbol, method="HEAD" if self.dry else "GET")
+                break
+            except requests.HTTPError as e:
+                if e.response.status_code == 404:
+                    self.not_on_symbols.add(file.sha256)
+                    return False
+                # it sometimes refuses what it accepts later
+                if delay is None:
+                    raise
+                time.sleep(delay)
         # the same address can have another copy, with another signature
         if self.dry:
             is_same = int(response.headers.get("Content-Length", 0)) == file.size

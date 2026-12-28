@@ -139,12 +139,14 @@ def test_shipped_catalogue():
 def run(tmp_path):
     """Capture a line from servers with the given contents. Returns the captures, the requests, and what was raised"""
 
-    def run(symbols=(), packages=(), captured=(), stored=(), error=None, broken=None, free=200, **options):
+    def run(symbols=(), packages=(), captured=(), stored=(), error=None, broken=None, free=200, refusals=None, **options):
         requested = []
         captures = []
 
         def get(url, headers=None, method="GET", data=None):
             requested.append((method, url))
+            if refusals and url.startswith("https://symbols/"):
+                raise requests.HTTPError(response=SimpleNamespace(status_code=refusals.pop()))
             if url.startswith("https://index/"):
                 return SimpleNamespace(content=gzip.compress(json.dumps(INDEX[url.rpartition("/")[2]]).encode()))
             address = url.removeprefix("https://symbols/")
@@ -210,6 +212,7 @@ def run(tmp_path):
             patch.object(windows_updates, "capture_neogit", capture_neogit),
             patch.object(windows_updates, "get_neogit", return_value=neo),
             patch.object(capture_module, "get_neogit", return_value=neo),
+            patch.object(windows_updates.time, "sleep"),
             patch.object(windows_updates.shutil, "disk_usage", lambda _: SimpleNamespace(free=free * 10**9)),
             pytest.raises(BaseException) if fails else nullcontext() as raised,
         ):
@@ -275,6 +278,14 @@ def test_update_that_fails_does_not_stop_the_others(run):
     captures, _, error = run(symbols=ALL[:3], packages={"KB3": ["list 3"]}, broken="KB3", fails=True)
     assert [(c.name, c.before) for c in captures] == [("KB4", None), ("KB1", "KB4")]
     assert str(error) == "Not captured: windows-updates/100 KB3"
+
+
+def test_symbol_server_that_refuses_for_a_while(run):
+    captures, _, _ = run(symbols=ALL[:3], refusals=[405, 405])
+    assert captures[0].files[KERNEL] == "kernel 4"
+    # an update without a file that the server has would never be completed
+    captures, _, error = run(symbols=ALL[:3], refusals=[405] * 100, fails=True)
+    assert captures == [] and "Not captured" in str(error)
 
 
 def test_run_is_resumed(run):
