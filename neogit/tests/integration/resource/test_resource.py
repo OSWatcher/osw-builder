@@ -372,12 +372,15 @@ def test_attach_stores_a_resource_of_the_root_tree_once(neogit, tmp_path):
     neogit.init()
     (tmp_path / "file").touch()
     first, second = neogit.commit("first", tmp_path), neogit.commit("second", tmp_path)
+    assert not neogit.is_attached(first, manifest)
     neogit.attach(first, manifest, [Item("Owner", "/file", {"uid": 1})])
     # the same files: same Tree
     neogit.attach(second, manifest, iter(lambda: pytest.fail("the items are read"), None))
     found = "MATCH (:Commit)-[:OWNS_FILESYSTEM]->(t:Tree)-[r:HAS_OWNER]->(o:Owner) RETURN DISTINCT r.name, o.uid"
     assert query(neogit, found) == [("/file", 1)]
+    assert neogit.is_attached(first, manifest) and neogit.is_attached(second, manifest)
     # a new version replaces them
+    assert not neogit.is_attached(first, evolve(manifest, version=2))
     neogit.attach(second, evolve(manifest, version=2), [Item("Owner", "/file", {"uid": 2})])
     assert query(neogit, found) == [("/file", 2)]
     assert mismatches(neogit) == []

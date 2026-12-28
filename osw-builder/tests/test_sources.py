@@ -210,6 +210,20 @@ def test_directory_reports_its_privileged_files(tmp_path):
         ]
 
 
+def test_a_directory_that_disappears_has_no_list_of_privileged_files(tmp_path):
+    """Each file that cannot be read is skipped. When the disk is gone, that is all of them"""
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "file").touch()
+
+    def walk(top, **_):
+        shutil.rmtree(top)
+        yield str(top), [], ["file"]
+
+    with patch.object(privileged.os, "walk", walk), pytest.raises(FileNotFoundError):
+        list(privileged.from_directory(root))
+
+
 @pytest.mark.parametrize(
     "xattr, text",
     [

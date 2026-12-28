@@ -3,6 +3,7 @@
 
 """Contains main Neogit class"""
 import logging
+import os
 from datetime import datetime
 from functools import wraps
 from pathlib import Path
@@ -156,6 +157,8 @@ class Neogit:
             )
             with console, NeoMerkleTreeBuilder(self._object_driver_ts, root_node, trans, console=console) as builder:
                 root_tree = builder.run()
+            # what cannot be read is skipped: if the source is gone, that is everything after some point
+            os.listdir(root)
 
             # create new commit
             new_commit = NeoCommit.from_name(name, root_tree, description=desc, date=date)
@@ -241,6 +244,11 @@ class Neogit:
             self._graph_driver, self.download_object_as_stream, tree_hash, extractors, force, retry_unavailable
         )
 
+    def is_attached(self, commit_hash: str, manifest: Manifest) -> bool:
+        """Does the root Tree of a commit have this version of a resource? See attach"""
+        tree_hash = self._resolve_tree_hash(commit_hash)
+        return recorded_version(self._graph_driver, manifest, "Tree", tree_hash) == manifest.version
+
     def attach(self, commit_hash: str, manifest: Manifest, items: Iterable[Item]):
         """Store a resource that describes the whole filesystem of a commit, on its root Tree
 
@@ -248,10 +256,9 @@ class Neogit:
         """
         # shortcut: two commits with the same files share their Tree, so facts that are not in its hash (file modes) are
         # the ones of the first commit. Attach to the Commit if that difference ever matters
-        tree_hash = self._resolve_tree_hash(commit_hash)
         register(self._graph_driver, manifest)
-        if recorded_version(self._graph_driver, manifest, "Tree", tree_hash) != manifest.version:
-            persist(self._graph_driver, manifest, "Tree", tree_hash, items)
+        if not self.is_attached(commit_hash, manifest):
+            persist(self._graph_driver, manifest, "Tree", self._resolve_tree_hash(commit_hash), items)
 
     def fsck(self, kind: Optional[str] = None, limit: Optional[int] = None) -> Iterator[Checked]:
         """Recompute the hash of the containers from the graph. See neogit.resource.fsck"""

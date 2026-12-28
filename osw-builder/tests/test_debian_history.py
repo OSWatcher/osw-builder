@@ -104,7 +104,7 @@ def run():
 
     def run(captured=(), since=None, missing=(), arch=None, branch="debian-pkg/pkg"):
         neo = MagicMock()
-        neo.log.return_value = [SimpleNamespace(name=version) for version in captured]
+        neo.log.return_value = [SimpleNamespace(name=version, hash=version) for version in captured]
         if not captured:
             neo.log.side_effect = ValueError("no branch")
         listing = {"result": [{"binary_version": version} for version in reversed(dates)]}

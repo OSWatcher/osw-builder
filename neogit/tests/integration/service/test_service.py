@@ -3,10 +3,12 @@ Test the Neogit service class
 """
 from datetime import datetime, timezone
 from functools import reduce
+from shutil import rmtree
 
 import pytest
 
 from neogit.config import settings
+from neogit.merkle import NeoMerkleTreeBuilder
 from neogit.model.neo import Branch, Commit
 from tests.data.fs.conftest import TEST_DATA_FS, TestFSRoot
 
@@ -127,6 +129,22 @@ def test_download_object_as_stream(neogit_init):
 
 # Custom date tests
 # ------------------
+
+
+def test_a_commit_of_a_source_that_disappears_is_not_kept(neogit_init, tmp_path, monkeypatch):
+    """What cannot be read is skipped, so it would only have a part of the files"""
+    build = NeoMerkleTreeBuilder.run
+
+    def run(builder):
+        tree = build(builder)
+        rmtree(tmp_path)
+        return tree
+
+    monkeypatch.setattr(NeoMerkleTreeBuilder, "run", run)
+    (tmp_path / "file").touch()
+    with pytest.raises(FileNotFoundError):
+        neogit_init.commit("truncated", tmp_path)
+    assert len(Commit.nodes) == 0
 
 
 def test_commit_with_custom_date(neogit_init):

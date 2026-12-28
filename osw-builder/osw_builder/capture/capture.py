@@ -21,14 +21,16 @@ def get_neogit(debug: bool = False) -> Neogit:
 def missing(branch_name: str, names: Sequence[str]) -> Iterator[Tuple[str, Optional[str]]]:
     """The commits that a branch does not have, among the ones it must have in this order
 
-    Each comes with the commit to insert it before, None to add it at the end.
+    One without its privileged files is among them: the capture stopped in between, and doing it again adds them. Each
+    comes with the commit to insert it before, None to add it at the end.
     """
+    neo = get_neogit()
     try:
-        captured = {commit.name for commit in get_neogit().log(branch_name)}
+        captured = {commit.name: commit.hash for commit in neo.log(branch_name)}
     except ValueError:
-        captured = set()  # no such branch yet
+        captured = {}  # no such branch yet
     for index, name in enumerate(names):
-        if name not in captured:
+        if name not in captured or not neo.is_attached(captured[name], PRIVILEGED):
             yield name, next((later for later in names[index + 1 :] if later in captured), None)
 
 

@@ -107,6 +107,8 @@ def from_directory(root: Path) -> Iterator[Item]:
                 item = _item(path[prefix:], stat.st_mode, stat.st_uid, stat.st_gid, xattr)
                 if item:
                     yield item
+    # what was skipped is not one file, but all of them, if the disk is not there any more
+    os.listdir(root)
 
 
 def from_tar(members: Iterable[TarInfo]) -> List[Item]:

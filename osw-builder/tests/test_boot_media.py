@@ -36,9 +36,12 @@ def test_version_in_the_url():
 
 def test_missing_commits_are_inserted_at_their_place():
     neo = MagicMock()
-    neo.log.return_value = [SimpleNamespace(name=name) for name in ("d", "b")]
+    neo.log.return_value = [SimpleNamespace(name=name, hash=name) for name in ("d", "b")]
     with patch.object(capture, "get_neogit", return_value=neo):
         assert list(capture.missing("branch", ["a", "b", "c", "d", "e"])) == [("a", "b"), ("c", "d"), ("e", None)]
+        # the capture of d stopped before its privileged files
+        neo.is_attached.side_effect = lambda commit, manifest: (commit, manifest) == ("b", capture.PRIVILEGED)
+        assert list(capture.missing("branch", ["a", "b", "d", "e"])) == [("a", "b"), ("d", None), ("e", None)]
         neo.log.side_effect = ValueError("no branch")
         assert list(capture.missing("branch", ["a", "b"])) == [("a", None), ("b", None)]
 

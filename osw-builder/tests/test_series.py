@@ -42,7 +42,7 @@ def test_every_series_is_about_an_image_of_the_catalogue():
 def run(tmp_path):
     """Capture the series of debian-12 from a server with the BUILDS. Returns the captures, and the images they read"""
 
-    def run(captured=(), broken=(), error=None, free=200, min_free=150):
+    def run(captured=(), incomplete=(), broken=(), error=None, free=200, min_free=150):
         directories = "".join(f'<a href="release-{build}/">{build}</a>' for build in BUILDS)
         pages = {LISTING: f'<a href="../">up</a><a href="release/">last</a><a href="daily/">x</a>{directories}'}
         for build in BUILDS:
@@ -66,7 +66,10 @@ def run(tmp_path):
         entry = {"listing": LISTING, "file": "toy-{0}.img", "checksums": "SHA256SUMS", "monthly": 2026}
         (tmp_path / "series.yaml").write_text(yaml.safe_dump({"debian-12": entry}))
         names = [f"debian-12-{build}" for build in captured]
-        neo = SimpleNamespace(log=lambda _branch: [SimpleNamespace(name=name) for name in names])
+        neo = SimpleNamespace(
+            log=lambda _branch: [SimpleNamespace(name=name, hash=name) for name in names],
+            is_attached=lambda commit, _manifest: commit.removeprefix("debian-12-") not in incomplete,
+        )
         with (
             patch.object(series, "CATALOGUE", tmp_path / "series.yaml"),
             patch.object(series, "CACHE_DIR", tmp_path / "cache"),
@@ -107,6 +110,11 @@ def test_run_again_only_captures_what_is_missing(run):
         ("20251231", "debian-12-20260105"),
         ("20260201", None),
     ]
+
+
+def test_run_again_completes_a_build_without_its_privileged_files(run):
+    captures, _ = run(captured=CHOSEN, incomplete=["20251231"])
+    assert [(build, content) for build, content, _ in captures] == [("20251231", "20251231")]
 
 
 def test_a_build_that_fails_does_not_stop_the_others(run):
