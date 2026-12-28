@@ -30,12 +30,24 @@ def get(
     headers: Optional[Dict[str, str]] = None,
     method: str = "GET",
     data: Optional[Dict[str, str]] = None,
+    stream: bool = False,
 ) -> requests.Response:
-    """Tries again after an outage, not after a refusal. With data, it sends a form"""
+    """Tries again after an outage, not after a refusal
+
+    Args:
+        data: a form to send
+        stream: do not read the content. Close the response
+    """
     for delay in (*RETRIES, None):
         try:
             response = _session.request(
-                "POST" if data else method, url, headers=headers, data=data, timeout=TIMEOUT, allow_redirects=True
+                "POST" if data else method,
+                url,
+                headers=headers,
+                data=data,
+                timeout=TIMEOUT,
+                allow_redirects=True,
+                stream=stream,
             )
             if delay is None or response.status_code != 429 and response.status_code < 500:
                 response.raise_for_status()

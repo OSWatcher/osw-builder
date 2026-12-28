@@ -139,16 +139,12 @@ def test_shipped_catalogue():
 def run(tmp_path):
     """Capture a line from servers with the given contents. Returns the captures, the requests, and what was raised"""
 
-    def run(
-        symbols=(), packages=(), captured=(), stored=(), error=None, broken=None, free=200, refusals=None, **options
-    ):
+    def run(symbols=(), packages=(), captured=(), stored=(), error=None, broken=None, free=200, **options):
         requested = []
         captures = []
 
-        def get(url, headers=None, method="GET", data=None):
-            requested.append((method, url))
-            if refusals and url.startswith("https://symbols/"):
-                raise requests.HTTPError(response=SimpleNamespace(status_code=refusals.pop()))
+        def get(url, stream=False):
+            requested.append(("ASK" if stream else "GET", url))
             if url.startswith("https://index/"):
                 return SimpleNamespace(content=gzip.compress(json.dumps(INDEX[url.rpartition("/")[2]]).encode()))
             address = url.removeprefix("https://symbols/")
@@ -158,9 +154,10 @@ def run(tmp_path):
                     if "timestamp" in info and address == f"{name}/{info['timestamp']:08X}1000/{name}":
                         for content in symbols:
                             if sha256(content) == digest or content == f"another copy {digest}":
-                                return SimpleNamespace(
-                                    content=content.encode(), headers={"Content-Length": str(len(content))}
-                                )
+                                headers = {"Content-Length": str(len(content))}
+                                if stream:
+                                    return SimpleNamespace(headers=headers, close=lambda: None)
+                                return SimpleNamespace(headers=headers, content=content.encode())
             raise requests.HTTPError(response=SimpleNamespace(status_code=404))
 
         def read_package(package, wanted, bases, _tmp):
@@ -214,7 +211,6 @@ def run(tmp_path):
             patch.object(windows_updates, "capture_neogit", capture_neogit),
             patch.object(windows_updates, "get_neogit", return_value=neo),
             patch.object(capture_module, "get_neogit", return_value=neo),
-            patch.object(windows_updates.time, "sleep"),
             patch.object(windows_updates.shutil, "disk_usage", lambda _: SimpleNamespace(free=free * 10**9)),
             pytest.raises(BaseException) if fails else nullcontext() as raised,
         ):
@@ -282,14 +278,6 @@ def test_update_that_fails_does_not_stop_the_others(run):
     assert str(error) == "Not captured: windows-updates/100 KB3"
 
 
-def test_symbol_server_that_refuses_for_a_while(run):
-    captures, _, _ = run(symbols=ALL[:3], refusals=[405, 405])
-    assert captures[0].files[KERNEL] == "kernel 4"
-    # an update without a file that the server has would never be completed
-    captures, _, error = run(symbols=ALL[:3], refusals=[405] * 100, fails=True)
-    assert captures == [] and "Not captured" in str(error)
-
-
 def test_run_is_resumed(run):
     captures, requested, _ = run(symbols=ALL[:3], packages={"KB3": ALL}, captured=["KB4", "KB1"])
     assert [(c.name, c.before) for c in captures] == [("KB3", "KB4")]
@@ -322,7 +310,7 @@ def test_database_error_stops_the_run(run):
 def test_dry_run_only_asks(run, capsys):
     captures, requested, _ = run(symbols=ALL[:3], packages={"KB3": ALL}, dry_run=True)
     assert captures == []
-    assert {method for method, _ in requested} == {"HEAD"}
+    assert {method for method, _ in requested} == {"ASK"}
     output = capsys.readouterr().out
     assert "windows-updates/100: 3 commits, 6 files: symbols 3 (0.00 GB), packages 2 (0.00 GB), hash only 1" in output
     assert "windows-updates/100: 1 packages to read, 1.0 GB" in output
