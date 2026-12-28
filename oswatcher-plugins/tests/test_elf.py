@@ -90,17 +90,18 @@ def test_fortifiable_imports(tmp_path):
     assert (elf.props["fortified"], elf.props["fortifiable"]) == (1, 2)
 
 
-def test_go_binary(tmp_path):
+@pytest.mark.parametrize("note_type, name, go", [(3, b"GNU", 0), (4, b"Go", 1), (4, b"GNU", 0), (0x100, b"GA\xfe", 0)])
+def test_go_binary(tmp_path, note_type, name, go):
     """Its build ID is in a note of its own, that a binary without section headers still has"""
-    gnu, go = struct.pack("<3I4s", 4, 20, 3, b"GNU"), struct.pack("<3I4s", 4, 20, 4, b"Go")
     image = bytearray(GOLDEN.read_bytes())
-    assert image.count(gnu) == 1
-    image = image.replace(gnu, go)
+    build_id = struct.pack("<3I4s", 4, 20, 3, b"GNU")
+    assert image.count(build_id) == 1
+    image = image.replace(build_id, struct.pack("<3I4s", 4, 20, note_type, name))
     struct.pack_into("<Q", image, 0x28, 0)
     struct.pack_into("<HH", image, 0x3C, 0, 0)
     (tmp_path / "file").write_bytes(image)
-    (golden,), (elf,) = extract(GOLDEN), extract(tmp_path / "file")
-    assert (golden.props["go"], elf.props["go"]) == (0, 1)
+    (elf,) = extract(tmp_path / "file")
+    assert elf.props["go"] == go
 
 
 def test_relocatable_objects_give_nothing(tmp_path):

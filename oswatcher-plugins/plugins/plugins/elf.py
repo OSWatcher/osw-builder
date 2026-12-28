@@ -22,6 +22,7 @@ Tag = lief.ELF.DYNAMIC_TAGS
 FILE_TYPES = {"EXECUTABLE": "exec", "DYNAMIC": "dyn"}
 SYMBOL_TYPES = {"GNU_IFUNC": "ifunc"}
 SHN_UNDEF = 0
+NT_GO_BUILD_ID = 4
 # The functions that glibc has a checked variant of: __<name>_chk. Not poll, ppoll, inet_ntop and inet_pton, which got
 # theirs years after the others: the binaries of an old distribution could not use it
 FORTIFIABLE = frozenset(
@@ -154,7 +155,8 @@ def _build_id(elf) -> Optional[str]:
 
 def _is_go(elf) -> bool:
     """The linker of Go stores its own build ID, in a note of its own: .note.go.buildid"""
-    return any(text(note.name) == "Go" for note in elf.notes)
+    # the type first: lief raises on the names of the notes of annobin (Fedora, CentOS), that are not UTF-8
+    return any(note.original_type == NT_GO_BUILD_ID and note.name == "Go" for note in elf.notes)
 
 
 def _x86_features(elf) -> Set[str]:
