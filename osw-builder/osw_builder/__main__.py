@@ -36,6 +36,8 @@ Options:
 
 import logging
 import shutil
+import signal
+import sys
 import time
 from contextlib import ExitStack, suppress
 from datetime import datetime, timezone
@@ -391,5 +393,8 @@ def main(args):
 
 
 def entrypoint():
+    # leave the capture: killed with its image mounted, the process never ends, and its transaction locks the graph
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, lambda number, _: sys.exit(128 + number))
     args = docopt(__doc__)
     main(args)

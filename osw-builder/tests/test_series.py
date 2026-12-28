@@ -120,6 +120,14 @@ def test_a_database_error_stops_the_run(run):
     assert captures == [] and isinstance(error, ServiceUnavailable)
 
 
+def test_a_signal_stops_the_run_even_if_the_cleanup_fails(run):
+    error = RuntimeError("the appliance died")
+    error.__context__ = OSError("dead mount")
+    error.__context__.__context__ = SystemExit(143)
+    captures, raised = run(error=error)
+    assert captures == [] and isinstance(raised, SystemExit)
+
+
 def test_a_full_disk_stops_the_run(run):
     captures, error = run(free=149)
     assert captures == []

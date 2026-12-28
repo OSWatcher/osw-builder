@@ -93,7 +93,12 @@ def capture_series(only: Optional[str] = None, min_free: int = 0):
                     )
             except (DriverError, Neo4jError):
                 raise
-            except Exception:
+            except Exception as e:
+                # closing the image can fail after a signal, and hide it
+                error: Optional[BaseException] = e
+                while error := error and error.__context__:
+                    if not isinstance(error, Exception):
+                        raise error
                 logging.exception("%s was not captured", name)
                 failed.append(name)
     if failed:
