@@ -139,7 +139,9 @@ def test_shipped_catalogue():
 def run(tmp_path):
     """Capture a line from servers with the given contents. Returns the captures, the requests, and what was raised"""
 
-    def run(symbols=(), packages=(), captured=(), stored=(), error=None, broken=None, free=200, refusals=None, **options):
+    def run(
+        symbols=(), packages=(), captured=(), stored=(), error=None, broken=None, free=200, refusals=None, **options
+    ):
         requested = []
         captures = []
 
