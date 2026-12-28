@@ -51,6 +51,9 @@ from snapshot.debian.org, on the branch `debian-pkg/<package>` (`:<arch>` is add
 `poetry run osw-builder capture_media [<branch>]` commits the EFI files of each installation medium of `osw_builder/boot_media.yaml`, and
 `capture_revocations` the history of what Secure Boot refuses. Both only capture what is missing.
 
+`poetry run osw-builder capture_updates [<line>]` commits the files of `osw_builder/windows_updates.yaml` as each cumulative update of Windows
+leaves them, one branch per line, `windows-updates/<build>`. It needs `cabextract`, `wimlib-imagex` and `msdelta`. `--dry-run` prints the plan.
+
 Captures contain only files, and the list of the privileged ones (setuid, setgid, file capabilities) on the root `Tree`. Registry, symbols, syscalls and MIME types come from
 [`../oswatcher-plugins/AGENTS.md`](../oswatcher-plugins/AGENTS.md), installed here: run `poetry run runner extract <commit_hash>` on each commit.
 
@@ -103,6 +106,7 @@ read-only. The capture creates the `objects` bucket.
 | `osw_builder/capture/` | Capture sources (disk, root filesystem, Debian package), offline mount with libguestfs, privileged files, neogit commit |
 | `osw_builder/capture/series.py` | Dated builds of the cloud images, found in the directory listings |
 | `osw_builder/capture/boot_media.py`, `remote.py` | EFI files of the media: directory listings, and range requests into an ISO |
+| `osw_builder/capture/windows_updates.py`, `msu.py` | Windows updates: the index of Winbindex, the symbol server, and the packages (WIM or cabinets, patches) |
 | `osw_builder/capture/revocations.py` | dbx updates, their description by Microsoft, SBAT levels: from three git repositories |
 | `osw_builder/updates/` | Update search and install, Windows and Ubuntu |
 

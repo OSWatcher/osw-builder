@@ -25,11 +25,18 @@ _session = requests.Session()
 _session.headers["User-Agent"] = "osw-builder"
 
 
-def get(url: str, headers: Optional[Dict[str, str]] = None) -> requests.Response:
-    """Tries again after an outage, not after a refusal"""
+def get(
+    url: str,
+    headers: Optional[Dict[str, str]] = None,
+    method: str = "GET",
+    data: Optional[Dict[str, str]] = None,
+) -> requests.Response:
+    """Tries again after an outage, not after a refusal. With data, it sends a form"""
     for delay in (*RETRIES, None):
         try:
-            response = _session.get(url, headers=headers, timeout=TIMEOUT)
+            response = _session.request(
+                "POST" if data else method, url, headers=headers, data=data, timeout=TIMEOUT, allow_redirects=True
+            )
             if delay is None or response.status_code != 429 and response.status_code < 500:
                 response.raise_for_status()
                 time.sleep(PAUSE)
