@@ -312,6 +312,15 @@ def test_packages_only(run):
     assert captures[0].files == {KERNEL: "kernel 4", LOADER: "loader 1", LIST: "list 3"}
 
 
+def test_given_files(run, tmp_path):
+    """The given first versions are also what the first updates have"""
+    (tmp_path / "bases" / "1").mkdir(parents=True)
+    (tmp_path / "bases" / "1" / "driversipolicy.p7b").write_text("list 0")
+    captures, _, _ = run(symbols=ALL[:3], packages={"KB3": ALL}, bases=str(tmp_path / "bases"))
+    assert captures[-1].files == {KERNEL: "kernel 1", LOADER: "loader 1", LIST: "list 0"}
+    assert captures[-1].hashes == {}
+
+
 def test_a_subset_has_its_own_branch(run):
     captures, _, _ = run(packages={"KB3": ALL}, subset="boot")
     assert captures[0].branch_name == "windows-updates/100:boot"
@@ -334,7 +343,8 @@ def test_dry_run_only_asks(run, capsys):
     assert captures == []
     assert {method for method, _ in requested} == {"ASK"}
     output = capsys.readouterr().out
-    assert "windows-updates/100: 3 commits, 6 files: symbols 3 (0.00 GB), packages 2 (0.00 GB), hash only 1" in output
+    assert "windows-updates/100: 3 commits, 6 files: symbols 3 (0.00 GB), bases 0 (0.00 GB)" in output
+    assert "packages 2 (0.00 GB), hash only 1 (0.00 GB), left out 0" in output
     assert "windows-updates/100: 1 packages to read, 1.0 GB" in output
 
 

@@ -212,7 +212,11 @@ class Bytes:
         self.catalogue = catalogue
         self.directory = directory
         self.source = source
-        self.bases = bases
+        # the given first versions, by SHA-256
+        self.given: Dict[str, Path] = {}
+        for path in sorted(bases.rglob("*")) if bases else ():
+            if path.is_file():
+                self.given[hashlib.sha256(path.read_bytes()).hexdigest()] = path
         self.check_free = check_free
         self.dry = dry
         # the files of every line by SHA-256, the updates that have each one, and the first versions by name
@@ -244,11 +248,19 @@ class Bytes:
         self._get(update, files, update.day >= self.catalogue["packages_since"])
 
     def _get(self, update: Update, files: Sequence[File], in_packages: bool, reading: Sequence[str] = ()):
-        wanted = [file for file in files if file.sha256 not in self.found]
+        wanted = [file for file in files if file.sha256 not in self.found and not self._from_given(file)]
         if self.source != "packages":
             wanted = [file for file in wanted if not self._from_symbols(file)]
         if in_packages:
             self._from_packages(update, wanted, reading)
+
+    def _from_given(self, file: File) -> bool:
+        if file.sha256 not in self.given:
+            return False
+        if not self.dry:
+            shutil.copyfile(self.given[file.sha256], self.path(file))
+        self.found[file.sha256] = "bases"
+        return True
 
     def _from_symbols(self, file: File) -> bool:
         if file.symbol is None or file.sha256 in self.not_on_symbols:
@@ -324,7 +336,7 @@ class Bytes:
 
 
 class _Versions:
-    """See msu.Versions: from the given files, then like any other file"""
+    """See msu.Versions: the given files, then like any other file"""
 
     def __init__(self, got: Bytes, update: Update, reading: Sequence[str]):
         self.got = got
@@ -332,17 +344,8 @@ class _Versions:
         # the packages that need them: a checkpoint can be needed, and its patches start from the first version
         self.reading = reading
 
-    def _given(self, name: str) -> Iterator[bytes]:
-        for path in sorted(self.got.bases.rglob("*")) if self.got.bases else ():
-            if path.name.lower() == name:
-                yield path.read_bytes()
-
     def exact(self, files: Mapping[str, str]) -> Dict[str, bytes]:
-        contents = {}
-        for content in (content for name in set(files.values()) for content in self._given(name)):
-            digest = hashlib.sha256(content).hexdigest()
-            if digest in files:
-                contents[digest] = content
+        contents = {sha256: self.got.given[sha256].read_bytes() for sha256 in files if sha256 in self.got.given}
         others = [self.got.files[sha256] for sha256 in files if sha256 in self.got.files and sha256 not in contents]
         self.got._get(self.update, others, True, self.reading)
         return contents | {
@@ -350,7 +353,7 @@ class _Versions:
         }
 
     def possible(self, name: str) -> Iterator[bytes]:
-        yield from self._given(name)
+        yield from (path.read_bytes() for path in self.got.given.values() if path.name.lower() == name)
         for file in self.got.first.get(name, ()):
             self.got._get(self.update, [file], False)
             if file.sha256 in self.got.found:
@@ -488,7 +491,7 @@ def capture_updates(
 def _print_plan(branch: str, chosen: Sequence[Tuple[Update, Dict[str, File]]], got: Bytes):
     """What a run on an empty branch would do. It asks the servers about each file, twice per second"""
     seen: Set[str] = set()
-    total = {"symbols": [0, 0], "packages": [0, 0], "hash only": [0, 0], "left out": [0, 0]}
+    total = {"symbols": [0, 0], "bases": [0, 0], "packages": [0, 0], "hash only": [0, 0], "left out": [0, 0]}
     print(f"{branch}: {len(chosen)} commits", flush=True)
     for update, state in reversed(chosen):
         got.get(update, list(state.values()))
@@ -497,13 +500,14 @@ def _print_plan(branch: str, chosen: Sequence[Tuple[Update, Dict[str, File]]], g
         counts = {source: [0, 0] for source in total}
         for file in new.values():
             origin = got.found.get(file.sha256)
-            source = (
-                "packages" if origin and origin != "symbols" else origin or ("hash only" if file.sha1 else "left out")
-            )
+            if origin:
+                source = origin if origin in total else "packages"
+            else:
+                source = "hash only" if file.sha1 else "left out"
             for count in (counts[source], total[source]):
                 count[0] += 1
                 count[1] += file.size
-        packages = sorted({got.found[sha256] for sha256 in new if got.found.get(sha256, "symbols") != "symbols"})
+        packages = sorted({got.found[sha256] for sha256 in new if sha256 in got.found} - total.keys())
         details = ", ".join(
             f"{source} {count} ({size / 1e6:.1f} MB)" for source, (count, size) in counts.items() if count
         )

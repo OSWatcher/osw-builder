@@ -200,7 +200,8 @@ osw-builder capture_updates [<line>] [--files=<SUBSET>] [--step=<STEP>] [--since
 
 `--bases=<DIR>`
 : First versions of the files, in any directories below this one, with their Windows names. The packages have patches from the first version
-of a line; without `--bases`, only the ones that the symbol server has can be used.
+of a line; without `--bases`, only the ones that the symbol server has can be used, and it never has the boot managers and the blocklist.
+**Give them on the first run**: an update that was captured without a file is not captured again.
 
 `--min-free=<GB>`
 : Stop before a download when the disk of `~/.cache` has less free space. Default: 150.
