@@ -1,6 +1,6 @@
 # CLI reference
 
-osw-builder exposes two commands through the `osw-builder` entry point: `capture_os` and `capture_history`.
+osw-builder exposes four commands through the `osw-builder` entry point: `capture_os`, `capture_history`, `capture_media` and `capture_revocations`.
 
 ## `capture_os`
 
@@ -82,14 +82,17 @@ osw-builder capture_os ubuntu-22.04 --var cpus=4 -d
 
 ## `capture_history`
 
-Capture every version of a Debian binary package, from [snapshot.debian.org](https://snapshot.debian.org).
+Capture every version of a Debian binary package, from [snapshot.debian.org](https://snapshot.debian.org), or of an Ubuntu one, from [Launchpad](https://launchpad.net).
 
 ```
-osw-builder capture_history <package> [--arch=<ARCH>] [--since=<DATE>] [--branch=<BRANCH_NAME>] [-d]
+osw-builder capture_history <package> [--ubuntu] [--arch=<ARCH>] [--since=<DATE>] [--branch=<BRANCH_NAME>] [-d]
 ```
 
 `<package>`
 : Name of the binary package, such as `liblzma5` (not the source package, `xz-utils`).
+
+`--ubuntu`
+: The package is one of Ubuntu. A version is dated by its first publication outside of the `-proposed` pocket, or in it if it never left it.
 
 `--arch=<ARCH>`
 : Debian architecture, such as `arm64`. Default: `amd64`.
@@ -98,7 +101,7 @@ osw-builder capture_history <package> [--arch=<ARCH>] [--since=<DATE>] [--branch
 : Only the versions first published since that day (`YYYY-MM-DD`).
 
 `--branch=<BRANCH_NAME>`
-: Default: `debian-pkg/<package>`, or `debian-pkg/<package>:<arch>` for another architecture than `amd64`.
+: Default: `debian-pkg/<package>` or `ubuntu-pkg/<package>`, with `:<arch>` for another architecture than `amd64`.
 
 The branch gets one commit per version of the package, named after the version, dated by its first publication, and in
 version order: the dates are not in order when a stable release got an update. A version that was never built for the architecture is skipped.
@@ -111,4 +114,38 @@ an interruption. Requests are sequential, with a pause of one second after each,
 osw-builder capture_history anacron
 osw-builder capture_history liblzma5 --arch=arm64
 osw-builder capture_history openssh-server --since=2015-01-01
+osw-builder capture_history shim-signed --ubuntu
 ```
+
+Ubuntu packages since 21.10 need `zstd` on `PATH`.
+
+## `capture_media`
+
+Capture the EFI files of installation media: shim, GRUB and their configuration, not the rest of the medium.
+
+```
+osw-builder capture_media [<branch>] [-d]
+```
+
+`<branch>`
+: One of the branches of `osw_builder/boot_media.yaml`, such as `boot-media/centos-7`. Default: all of them.
+
+Each medium is a commit, dated by the release. The files come from an installation tree that the server lists, or from an ISO, of which
+only the needed parts are downloaded. A run only captures the media that the branches do not have.
+To add one, add its version and its release date to `boot_media.yaml`.
+
+## `capture_revocations`
+
+Capture the history of what Secure Boot refuses, one branch per list. It needs `git`.
+
+```
+osw-builder capture_revocations [-d]
+```
+
+| Branch | Content | Date of a commit |
+|---|---|---|
+| `revocations/uefi-dbx` | Updates of the UEFI variable dbx, from [fwupd/dbx-firmware](https://github.com/fwupd/dbx-firmware) | In the name of the file |
+| `revocations/microsoft-dbx` | Description of the same list, from [microsoft/secureboot_objects](https://github.com/microsoft/secureboot_objects) | Of the git commit |
+| `revocations/shim-sbat` | SBAT levels that [shim](https://github.com/rhboot/shim) delivered | In the level |
+
+Run it again to follow the lists, then `runner extract <commit> revocation` on the new commits.

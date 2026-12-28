@@ -6,6 +6,7 @@ authors = ["Mathieu Tarral <mathieu.tarral@protonmail.com>"]
 readme = "README.md"
 include = [
     "osw_builder/packer-templates/**",
+    "osw_builder/boot_media.yaml",
     "osw_builder/default_settings.yaml",
 ]
 

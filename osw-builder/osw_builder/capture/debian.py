@@ -1,19 +1,24 @@
-"""History of a Debian binary package, from https://snapshot.debian.org: every version Debian ever published."""
+"""History of a binary package: every version that Debian or Ubuntu ever published.
+
+From https://snapshot.debian.org, or from the publishing history of https://launchpad.net.
+"""
 
 import json
 import logging
 import re
 import time
 from datetime import datetime, timezone
-from typing import Any, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import quote
 from urllib.request import urlopen
 
 from ..settings import ImageSource
-from .capture import capture_neogit, get_neogit
+from .capture import capture_neogit, missing
+from .remote import get
 from .source import CACHE_DIR, open_image
 
 SNAPSHOT = "https://snapshot.debian.org"
+LAUNCHPAD = "https://api.launchpad.net/devel/ubuntu/+archive/primary"
 DEFAULT_ARCH = "amd64"
 # seconds after each request: the service is shared, and has no use for our speed
 PAUSE = 1
@@ -73,39 +78,73 @@ def _find_file(package: str, version: str, arch: str) -> Optional[Tuple[datetime
     return first_file(binfiles, arch)
 
 
+def first_publications(entries: Iterable[Any], arch: str) -> Dict[str, Tuple[datetime, str]]:
+    """When each version was published for an architecture, and its entry, in the answers of getPublishedBinaries
+
+    A version is first proposed to volunteers: this date only counts if it was never published for everyone.
+    """
+    first: Dict[str, Tuple[bool, str, str]] = {}
+    for entry in entries:
+        published = entry["date_published"]
+        if published and entry["distro_arch_series_link"].endswith(f"/{arch}"):
+            version = entry["binary_package_version"]
+            found = (entry["pocket"] == "Proposed", published, entry["self_link"])
+            first[version] = min(first.get(version, found), found)
+    return {version: (datetime.fromisoformat(date), link) for version, (_, date, link) in first.items()}
+
+
+def _ubuntu_publications(package: str, arch: str) -> Dict[str, Tuple[datetime, str]]:
+    entries: List[Any] = []
+    url = f"{LAUNCHPAD}?ws.op=getPublishedBinaries&exact_match=true&ws.size=300&binary_name={quote(package)}"
+    while url:
+        page = get(url).json()
+        entries += page["entries"]
+        url = page.get("next_collection_link")
+    return first_publications(entries, arch)
+
+
+def _ubuntu_file(publication: str) -> ImageSource:
+    (file,) = get(f"{publication}?ws.op=binaryFileUrls&include_meta=true").json()
+    return ImageSource("deb", file["url"], f"sha256:{file['sha256']}")
+
+
 def capture_history(
-    package: str, arch: Optional[str] = None, branch_name: Optional[str] = None, since: Optional[datetime] = None
+    package: str,
+    arch: Optional[str] = None,
+    branch_name: Optional[str] = None,
+    since: Optional[datetime] = None,
+    ubuntu: bool = False,
 ):
-    """Commit each version of a package, in version order, on the branch debian-pkg/<package>[:<arch>]
+    """Commit each version of a package, in version order, on the branch debian-pkg/<package>[:<arch>] or ubuntu-pkg/...
 
     A run only captures the versions that the branch does not have, each one at its place.
     """
+    distribution = "Ubuntu" if ubuntu else "Debian"
     # like dpkg, only name the architecture if it is not the usual one
-    branch_name = branch_name or f"debian-pkg/{package}" + (f":{arch}" if arch and arch != DEFAULT_ARCH else "")
+    suffix = f":{arch}" if arch and arch != DEFAULT_ARCH else ""
+    branch_name = branch_name or f"{distribution.lower()}-pkg/{package}{suffix}"
     arch = arch or DEFAULT_ARCH
-    versions = list_versions(_get(f"/mr/binary/{quote(package, safe='')}/"))
-    try:
-        captured = {commit.name for commit in get_neogit().log(branch_name)}
-    except ValueError:
-        captured = set()  # no such branch yet
-    for index, version in enumerate(versions):
-        if version in captured:
-            continue
-        found = _find_file(package, version, arch)
+    if ubuntu:
+        publications = _ubuntu_publications(package, arch)
+        versions = sorted(publications, key=version_key)
+    else:
+        versions = list_versions(_get(f"/mr/binary/{quote(package, safe='')}/"))
+    for version, before in missing(branch_name, versions):
+        found = publications[version] if ubuntu else _find_file(package, version, arch)
         if found is None:
             logging.warning("%s %s was never built for %s: skipped", package, version, arch)
             continue
-        first_seen, sha1 = found
+        first_seen, file = found
         if since and first_seen < since:
             continue
-        source = open_image(ImageSource("deb", f"{SNAPSHOT}/file/{sha1}", f"sha1:{sha1}"))
+        image = _ubuntu_file(file) if ubuntu else ImageSource("deb", f"{SNAPSHOT}/file/{file}", f"sha1:{file}")
         capture_neogit(
-            source,
+            open_image(image),
             version,
             branch_name=branch_name,
             unique=True,
-            desc=f"Debian package {package} {version} ({arch})",
-            before=next((later for later in versions[index + 1 :] if later in captured), None),
+            desc=f"{distribution} package {package} {version} ({arch})",
+            before=before,
             date=first_seen,
         )
         time.sleep(PAUSE)

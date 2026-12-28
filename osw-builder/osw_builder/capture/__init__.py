@@ -1,5 +1,15 @@
+from .boot_media import capture_media
 from .capture import capture_neogit, create_branch
 from .debian import capture_history
+from .revocations import capture_revocations
 from .source import disk, open_image
 
-__all__ = ["capture_history", "capture_neogit", "create_branch", "disk", "open_image"]
+__all__ = [
+    "capture_history",
+    "capture_media",
+    "capture_neogit",
+    "capture_revocations",
+    "create_branch",
+    "disk",
+    "open_image",
+]

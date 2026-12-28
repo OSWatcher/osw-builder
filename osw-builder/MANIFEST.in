@@ -1,2 +1,3 @@
 recursive-include osw_builder/packer-templates *
+include osw_builder/boot_media.yaml
 include osw_builder/default_settings.yaml

@@ -4,11 +4,14 @@
 Usage:
     builder.py capture_os <os_name> [options] [--var <packer_args>...] [--before=<commit>]
     builder.py capture_history <package> [options]
+    builder.py capture_media [<branch>] [options]
+    builder.py capture_revocations [options]
     builder.py (-h | --help)
 
 Arguments:
     <os_name>                           Name of the OS to capture (optional)
     <package>                           Debian binary package: commits each of its versions
+    <branch>                            Installation media to capture the EFI files of (all of them if not given)
 
 Options:
     -h --help                           Display this message
@@ -22,6 +25,7 @@ Options:
     --skip-neogit                       Skip neogit capture operations
     --branch=<BRANCH_NAME>              Neogit branch to commit to
     --arch=<ARCH>                       History: Debian architecture of the package (amd64 if not given)
+    --ubuntu                            History: the package is one of Ubuntu
     --since=<DATE>                      History: only the versions published since that day (YYYY-MM-DD)
     --var <packer_args>...              Extra packer arguments
 """
@@ -39,7 +43,15 @@ import attrs
 from docopt import docopt
 
 from osw_builder import vagrant
-from osw_builder.capture import capture_history, capture_neogit, create_branch, disk, open_image
+from osw_builder.capture import (
+    capture_history,
+    capture_media,
+    capture_neogit,
+    capture_revocations,
+    create_branch,
+    disk,
+    open_image,
+)
 from osw_builder.image_builder.build import build_image_with_inheritance
 from osw_builder.settings import get_image_source, resolve_image_config, settings
 from osw_builder.updates.core import OSType, detect_os_type
@@ -358,7 +370,15 @@ def main(args):
         since = args["--since"]
         if since:
             since = datetime.strptime(since, "%Y-%m-%d").replace(tzinfo=timezone.utc)
-        capture_history(args["<package>"], args["--arch"], args["--branch"], since)
+        capture_history(args["<package>"], args["--arch"], args["--branch"], since, args["--ubuntu"])
+        return
+
+    if args["capture_media"]:
+        capture_media(args["<branch>"])
+        return
+
+    if args["capture_revocations"]:
+        capture_revocations()
         return
 
 

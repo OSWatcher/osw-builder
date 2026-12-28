@@ -1,9 +1,12 @@
 """Capture sources: which one an image gets, and what they yield. No VM, no network."""
 
+import gzip
 import hashlib
 import io
 import json
 import os
+import shutil
+import subprocess
 import tarfile
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -244,6 +247,15 @@ def test_deb_yields_its_files_and_its_control_files(tmp_path):
         assert (system.root / "DEBIAN/postinst").exists()
         assert (system.root / "usr/bin/ls").read_bytes() == b"ls"
         assert list(system.privileged) == PRIVILEGED
+
+
+@pytest.mark.skipif(not shutil.which("zstd"), reason="needs zstd")
+def test_deb_of_a_recent_ubuntu(tmp_path):
+    tar = Path(make_tar(tmp_path / "data", ("./usr/bin/ls", {"content": b"ls"}))).read_bytes()
+    data = subprocess.run(["zstd", "-c"], input=gzip.decompress(tar), stdout=subprocess.PIPE, check=True).stdout
+    deb = make_deb(tmp_path / "x.deb", ("control.tar.zst", data), ("data.tar.zst", data))
+    with open_image(ImageSource("deb", deb)) as system:
+        assert (system.root / "usr/bin/ls").read_bytes() == b"ls"
 
 
 @pytest.mark.parametrize("content", [b"PK", b"!<arch>\nshort"])

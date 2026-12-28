@@ -42,7 +42,11 @@ Expect one to two hours, mostly unattended. `<os_name>` is a `name:` in
 - Logs: `packer-build.log` and `vagrant.log` in the current directory.
 
 `poetry run osw-builder capture_history <package> [--arch=arm64] [--since=YYYY-MM-DD]` commits every version of a Debian binary package,
-from snapshot.debian.org, on the branch `debian-pkg/<package>` (`:<arch>` is added if it is not amd64). Run it again to resume or to follow the package.
+from snapshot.debian.org, on the branch `debian-pkg/<package>` (`:<arch>` is added if it is not amd64). With `--ubuntu`: from Launchpad, on
+`ubuntu-pkg/<package>`. Run it again to resume or to follow the package.
+
+`poetry run osw-builder capture_media [<branch>]` commits the EFI files of each installation medium of `osw_builder/boot_media.yaml`, and
+`capture_revocations` the history of what Secure Boot refuses. Both only capture what is missing.
 
 Captures contain only files, and the list of the privileged ones (setuid, setgid, file capabilities) on the root `Tree`. Registry, symbols, syscalls and MIME types come from
 [`../oswatcher-plugins/AGENTS.md`](../oswatcher-plugins/AGENTS.md), installed here: run `poetry run runner extract <commit_hash>` on each commit.
@@ -94,6 +98,8 @@ read-only. The capture creates the `objects` bucket.
 | `osw_builder/image_builder/` | Packer in Docker, answer files |
 | `osw_builder/vagrant/` | VM lifecycle and snapshots |
 | `osw_builder/capture/` | Capture sources (disk, root filesystem, Debian package), offline mount with libguestfs, privileged files, neogit commit |
+| `osw_builder/capture/boot_media.py`, `remote.py` | EFI files of the media: directory listings, and range requests into an ISO |
+| `osw_builder/capture/revocations.py` | dbx updates, their description by Microsoft, SBAT levels: from three git repositories |
 | `osw_builder/updates/` | Update search and install, Windows and Ubuntu |
 
 Tests are in `tests/` and next to the code (`test_*.py`). CI runs them in Docker. The workflows are listed in

@@ -11,6 +11,7 @@ import pytest
 from docopt import docopt
 
 from osw_builder import __main__ as cli
+from osw_builder.capture import capture as capture_module
 from osw_builder.capture import debian
 
 RECORDED = Path(__file__).parent / "data" / "snapshot.debian.org"
@@ -71,6 +72,31 @@ def test_versions_are_ordered_like_dpkg():
         assert debian.version_key(older) < debian.version_key(newer), (older, newer)
 
 
+def test_ubuntu_versions_count_from_the_day_everyone_has_them():
+    def entry(version, published, pocket="Release", arch="amd64"):
+        return {
+            "binary_package_version": version,
+            "date_published": published and f"{published}T10:00:00+00:00",
+            "pocket": pocket,
+            "distro_arch_series_link": f"https://example.com/ubuntu/toys/{arch}",
+            "self_link": f"{version} {published}",
+        }
+
+    entries = [
+        entry("1.0", "2020-01-05", "Updates"),
+        entry("1.0", "2020-01-02", "Proposed"),
+        entry("1.0", "2020-01-04", "Security"),
+        entry("1.0", None, "Updates"),
+        entry("1.0", "2019-01-01", arch="arm64"),
+        entry("1.1", "2020-02-02", "Proposed"),
+        entry("1.2", "2020-02-02", arch="arm64"),
+    ]
+    assert debian.first_publications(entries, "amd64") == {
+        "1.0": (datetime(2020, 1, 4, 10, tzinfo=timezone.utc), "1.0 2020-01-04"),
+        "1.1": (datetime(2020, 2, 2, 10, tzinfo=timezone.utc), "1.1 2020-02-02"),
+    }
+
+
 @pytest.fixture
 def run():
     """Capture a history of versions 1 to 4, published in the order 1, 2, 4, 3. Returns the captures"""
@@ -83,7 +109,7 @@ def run():
             neo.log.side_effect = ValueError("no branch")
         listing = {"result": [{"binary_version": version} for version in reversed(dates)]}
         with (
-            patch.object(debian, "get_neogit", return_value=neo),
+            patch.object(capture_module, "get_neogit", return_value=neo),
             patch.object(debian, "_get", return_value=listing),
             patch.object(debian, "_find_file", lambda _package, v, _arch: None if v in missing else (dates[v], SHA1)),
             patch.object(debian, "open_image", side_effect=lambda image: image),
@@ -121,6 +147,6 @@ def test_command_line():
                 cli.__doc__, ["capture_history", "anacron", "--arch=arm64", "--since=2015-01-01", "--branch=b", "-d"]
             )
         )
-    history.assert_called_once_with("anacron", "arm64", "b", datetime(2015, 1, 1, tzinfo=timezone.utc))
+    history.assert_called_once_with("anacron", "arm64", "b", datetime(2015, 1, 1, tzinfo=timezone.utc), False)
     # docopt drops an option of "[options]" that another usage line spells out
     assert docopt(cli.__doc__, ["capture_os", "debian-12", "--branch=b", "-d", "--before=c"])["--branch"] == "b"

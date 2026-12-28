@@ -4,6 +4,7 @@ import hashlib
 import io
 import logging
 import shutil
+import subprocess
 import tarfile
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
@@ -80,8 +81,11 @@ def _read_ar(path: Path) -> Dict[str, bytes]:
 
 
 def _find_tar(members: Dict[str, bytes], name: str) -> BinaryIO:
-    # shortcut: tarfile cannot read .zst (Ubuntu packages since 21.10), use tarfile of Python 3.14 to capture those
-    return io.BytesIO(next(content for member, content in members.items() if member.startswith(name)))
+    member, content = next((member, content) for member, content in members.items() if member.startswith(name))
+    if member.endswith(".zst"):
+        # Ubuntu since 21.10. tarfile reads them since Python 3.14
+        content = subprocess.run(["zstd", "-dc"], input=content, stdout=subprocess.PIPE, check=True).stdout
+    return io.BytesIO(content)
 
 
 def _extract(archive: Union[Path, BinaryIO], dest: Path) -> List[Item]:

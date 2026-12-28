@@ -72,7 +72,7 @@ FROM python:3.11-slim AS runtime
 
 # Install only runtime dependencies
 RUN apt-get update && apt-get install -y \
-    libvirt0 libguestfs0 && \
+    libvirt0 libguestfs0 git zstd && \
     apt-get autoremove && apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 

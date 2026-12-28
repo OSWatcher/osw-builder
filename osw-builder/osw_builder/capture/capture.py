@@ -1,7 +1,7 @@
 import logging
 from datetime import datetime
 from functools import lru_cache
-from typing import Optional
+from typing import Iterator, Optional, Sequence, Tuple
 
 from neogit.service import Neogit
 
@@ -16,6 +16,20 @@ def get_neogit(debug: bool = False) -> Neogit:
     neo = Neogit(debug=debug)
     neo.init()
     return neo
+
+
+def missing(branch_name: str, names: Sequence[str]) -> Iterator[Tuple[str, Optional[str]]]:
+    """The commits that a branch does not have, among the ones it must have in this order
+
+    Each comes with the commit to insert it before, None to add it at the end.
+    """
+    try:
+        captured = {commit.name for commit in get_neogit().log(branch_name)}
+    except ValueError:
+        captured = set()  # no such branch yet
+    for index, name in enumerate(names):
+        if name not in captured:
+            yield name, next((later for later in names[index + 1 :] if later in captured), None)
 
 
 def capture_neogit(
