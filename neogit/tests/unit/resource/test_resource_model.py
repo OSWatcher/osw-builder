@@ -7,7 +7,7 @@ import pytest
 
 from neogit.core.merkle import FSMerkleVisitor
 from neogit.core.model import FSDirectoryNode
-from neogit.resource import FILESYSTEM, Child, Edge, Manifest, Prop, Select, hash_v1
+from neogit.resource import FILESYSTEM, Child, Edge, Manifest, Prop, Ref, Select, hash_v1
 from neogit.testing.ini import IniExtractor
 
 A = "a" * 64
@@ -83,6 +83,29 @@ def test_manifest_json_round_trip():
         (Edge("Blob", "HAS_STRUCT", "Struct", "struct", "Structs"), Edge("Struct", "HAS_CHILD", "Struct")),
     )
     assert Manifest.from_json(manifest.to_json()) == manifest
+
+
+def test_references_in_json():
+    manifest = Manifest(
+        "demo",
+        1,
+        {"Key": {"id": Prop("string", refs=(Ref("Revoked", "id", "Revoked"), Ref("Lost", "key", "Lost")))}},
+        (Edge("Blob", "HAS_KEY", "Key"),),
+    )
+    assert json.loads(manifest.to_json())["kinds"]["Key"]["props"]["id"] == {
+        "type": "string",
+        "refs": [
+            {"kind": "Revoked", "prop": "id", "title": "Revoked"},
+            {"kind": "Lost", "prop": "key", "title": "Lost"},
+        ],
+    }
+    assert Manifest.from_json(manifest.to_json()) == manifest
+
+
+@pytest.mark.parametrize("ref", [("A`", "id", "T"), ("A", "id) DELETE n //", "T"), ("A", "id", "")])
+def test_invalid_reference_is_rejected(ref):
+    with pytest.raises(ValueError):
+        Ref(*ref)
 
 
 def test_an_entry_point_without_display_is_an_attribute():

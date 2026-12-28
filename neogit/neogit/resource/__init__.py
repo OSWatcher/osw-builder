@@ -8,6 +8,6 @@ An Extractor turns a file into Items, and describes them in its Manifest. Everyt
 
 from .filesystem import FILESYSTEM
 from .fsck import Checked, fsck, installed_manifests
-from .model import Child, Edge, Extractor, Hasher, Item, Manifest, Prop, Select, Source, Unavailable, hash_v1
+from .model import Child, Edge, Extractor, Hasher, Item, Manifest, Prop, Ref, Select, Source, Unavailable, hash_v1
 from .runner import BlobSource, Report, extract_tree
 from .store import Link, Node, persist, record_unavailable, recorded_version, register, rows, stored_manifests

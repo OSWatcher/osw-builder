@@ -68,11 +68,29 @@ def hash_v1(kind: str, props: Mapping[str, PropValue], content: Content, childre
 
 
 @frozen
+class Ref:
+    """What a property refers to: the nodes of a kind, of any manifest, that have the same value in one of theirs
+
+    Readers show the title, with the first commit that has such a node.
+    """
+
+    kind: str
+    prop: str
+    title: str
+
+    def __attrs_post_init__(self):
+        _check_identifiers(self.kind, self.prop)
+        if not self.title:
+            raise ValueError(f"The reference to {self.kind}.{self.prop} needs a title")
+
+
+@frozen
 class Prop:
     """A property stored on a node. The format is a display hint: an int that is 0 or 1 is a flag"""
 
     type: str
     format: Optional[str] = None
+    refs: Tuple[Ref, ...] = ()
 
     def __attrs_post_init__(self):
         if self.type not in _PROP_TYPES:
@@ -166,15 +184,15 @@ class Manifest:
         return hasher(props, content, children) if hasher else hash_v1(kind, props, content, children)
 
     def to_json(self) -> str:
-        def drop_none(_, value):
-            return value is not None
+        def is_set(_, value):
+            return value is not None and value != ()
 
         return json.dumps(
             {
                 "name": self.name,
                 "version": self.version,
                 "kinds": {
-                    kind: {"props": {name: asdict(prop, filter=drop_none) for name, prop in props.items()}}
+                    kind: {"props": {name: asdict(prop, filter=is_set) for name, prop in props.items()}}
                     for kind, props in self.kinds.items()
                 },
                 "edges": [
@@ -195,7 +213,10 @@ class Manifest:
                 name=doc["name"],
                 version=doc["version"],
                 kinds={
-                    kind: {name: Prop(**prop) for name, prop in spec["props"].items()}
+                    kind: {
+                        name: Prop(**{**prop, "refs": tuple(Ref(**ref) for ref in prop.get("refs", ()))})
+                        for name, prop in spec["props"].items()
+                    }
                     for kind, spec in doc["kinds"].items()
                 },
                 edges=tuple(
