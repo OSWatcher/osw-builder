@@ -234,12 +234,12 @@ of the newest kernel of the system, and the files of `modprobe.d`. Attached to t
 
 | Relationship | `name` |
 |---|---|
-| `(Tree)-[:HAS_AUTOLOAD_MODULE]->(AutoloadModule)` | `<trigger> <module>`, without the version of the kernel |
+| `(Tree)-[:HAS_AUTOLOAD_MODULE]->(AutoloadModule)` | `<trigger> <module>`, without the version of the kernel. A module that the kernel renamed (`af_rxrpc`, now `rxrpc`) has its last name here |
 
 | Node | Property | Type | Description |
 |---|---|---|---|
 | `AutoloadModule` | `trigger` | string | What the kernel asks for: `net-pf`, `fs`, `tty-ldisc`, ... `algif` is for the modules that `AF_ALG` asks for by name. The aliases of devices are only in `kmod` |
-| | `module` | string | With `_`, never `-` |
+| | `module` | string | Its name in this kernel, with `_`, never `-` |
 | | `state` | string | `loadable`, `blocked` by a rule of modprobe, or `builtin`: always there, and no rule can block it |
 | | `reach` | string | How an ordinary user could trigger it: `socket`, `mount`, `tty`, `netlink admin` or `other` |
 | | `blocked_by` | string | The rules, with their files |

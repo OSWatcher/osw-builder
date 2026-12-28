@@ -72,6 +72,16 @@ BUILTIN_ALIASES = {
     "xfrm_user": ("net-pf-16-proto-6",),
 }
 
+# The kernel gave another name to the same module: a row has the last one, or it would be removed and added
+RENAMED = {
+    ("fs", "autofs4"): "autofs",
+    ("fs", "overlayfs"): "overlay",
+    ("net-pf", "af_802154"): "ieee802154_socket",
+    ("net-pf", "af_rxrpc"): "rxrpc",
+    ("net-pf", "diag"): "tipc_diag",
+    ("rtnl", "6lowpan"): "ieee802154_6lowpan",
+}
+
 MODPROBE_FOLDERS = ("/etc/modprobe.d", "/usr/lib/modprobe.d", "/lib/modprobe.d")
 KERNEL_FOLDERS = ("/usr/lib/modules", "/lib/modules")
 KERNEL_FILES = ("modules.alias", "modules.dep", "modules.builtin", "modules.builtin.modinfo")
@@ -171,7 +181,7 @@ class AutoloadExtractor:
 
     manifest = Manifest(
         name="autoload",
-        version=1,
+        version=2,
         kinds={
             "AutoloadModule": {
                 "trigger": Prop("string"),
@@ -218,4 +228,4 @@ class AutoloadExtractor:
                 if all(blockers):
                     texts = [f"{rule['command']} {rule['target']} ({rule['file']})" for rule in blockers if rule]
                     props.update(state="blocked", blocked_by=", ".join(dict.fromkeys(texts)))
-            yield Item("AutoloadModule", f"{trigger} {module}", props)
+            yield Item("AutoloadModule", f"{trigger} {RENAMED.get(row, module)}", props)

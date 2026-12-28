@@ -84,6 +84,12 @@ alias iso9660 isofs
     ]
 
 
+def test_a_renamed_module_is_the_same_row(extract):
+    before = extract(AutoloadExtractor(), kernel("alias net-pf-33 af-rxrpc\n"))
+    after = extract(AutoloadExtractor(), kernel("alias net-pf-33 rxrpc\n"))
+    assert before["net-pf rxrpc"] == {**after["net-pf rxrpc"], "module": "af_rxrpc"}
+
+
 def test_modprobe_can_block_a_module(extract):
     aliases = "".join(
         f"alias {alias} {module}\n"
