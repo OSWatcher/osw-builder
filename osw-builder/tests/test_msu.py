@@ -110,6 +110,10 @@ def test_nested_cabinets_with_patches(read, tmp_path):
     assert read(package, wanted, [THIRD])[0] == {"new.exe", "whole.exe"}
     (tmp_path / "work").rmdir()
     assert read(package, {"new.exe": FIRST})[0] == set()
+    (tmp_path / "work").rmdir()
+    # and not a package that was not understood
+    with pytest.raises(ValueError, match="none of the files"):
+        read(package, {"other.exe": FIRST})
 
 
 def differential(files):
@@ -121,6 +125,25 @@ def differential(files):
         for number, (name, member, kind, basis, content) in files.items()
     )
     return f'<Container xmlns="urn:ContainerIndex"><Files>{entries}</Files></Container>'.encode()
+
+
+def store_index(offset, size):
+    return (
+        f'<Container xmlns="urn:ContainerIndex"><Files><File name="{COMPONENT}\\f\\toy.exe"><Delta>'
+        f'<Source type="RAW" offset="{offset}" length="{size}"/></Delta></File></Files></Container>'
+    ).encode()
+
+
+@needs("cabextract", "msdelta")
+def test_cabinet_with_its_patches_next_to_it(read, tmp_path):
+    stored = patch_of(FIRST, SECOND, tmp_path)
+    package = cabinet(
+        {
+            "Windows11.0-KB1-x64.cab": cabinet({"express.psf.cix.xml": store_index(7, len(stored))}),
+            "Windows11.0-KB1-x64.psf": b"PSTREAM" + stored,
+        }
+    )
+    assert read(package, {"toy.exe": SECOND}, [FIRST])[0] == {"toy.exe"}
 
 
 @needs("cabextract", "msdelta")
@@ -165,14 +188,9 @@ def wim(directory, dest):
 def test_only_parts_of_a_wim_are_read(read, tmp_path):
     stored = patch_of(FIRST, SECOND, tmp_path)
     store = b"PSTREAM" + bytes(5_000_000) + stored
-    index = (
-        f'<Container xmlns="urn:ContainerIndex"><Files><File name="{COMPONENT}\\f\\toy.exe"><Delta>'
-        f'<Source type="RAW" offset="{len(store) - len(stored)}" length="{len(stored)}"/></Delta></File></Files>'
-        "</Container>"
-    )
     for name in ("inner", "outer"):
         (tmp_path / name).mkdir()
-    (tmp_path / "inner" / "express.psf.cix.xml").write_text(index)
+    (tmp_path / "inner" / "express.psf.cix.xml").write_bytes(store_index(len(store) - len(stored), len(stored)))
     wim(tmp_path / "inner", tmp_path / "outer" / "Windows11.0-KB1-x64.wim")
     (tmp_path / "outer" / "Windows11.0-KB1-x64.psf").write_bytes(store)
     (tmp_path / "outer" / "SSU-1-x64.cab").write_bytes(b"not read")

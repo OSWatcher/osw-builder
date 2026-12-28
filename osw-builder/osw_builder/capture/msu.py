@@ -5,8 +5,8 @@ An update has the files of its components, by path: <component>/<file>, or as pa
 
 - a WIM file, for Windows 11 since 2024: a list, and one file with all the patches (.psf) of which only parts are
   downloaded;
-- nested cabinets before, downloaded as a whole. The older ones store most files as a patch from another file of the
-  cabinet, that their list (_manifest_.cix.xml) names.
+- nested cabinets before, downloaded as a whole. The ones of Windows 11 have the same list and file of patches. In the
+  older ones, many files are a patch from another file of the cabinet, that their list (_manifest_.cix.xml) names.
 """
 
 import hashlib
@@ -31,6 +31,7 @@ TOOLS = {
 }
 CIX = "{urn:ContainerIndex}"
 CIX_OF_CABINET = "_manifest_.cix.xml"
+CIX_OF_STORE = "express.psf.cix.xml"
 WIM = b"MSWIM\0\0\0"
 WIM_HEADER = 208
 WIM_ENTRY = 50
@@ -164,9 +165,18 @@ def _wim_members(read: Read, names: Set[str], tmp: Path) -> Members:
     list_name, patches = _pair(files)
     inner = tmp / "inner.wim"
     inner.write_bytes(read(*files[list_name]))
-    _run("wimlib-imagex", "extract", inner, "1", "/express.psf.cix.xml", f"--dest-dir={tmp}", "--no-acls")
+    _run("wimlib-imagex", "extract", inner, "1", f"/{CIX_OF_STORE}", f"--dest-dir={tmp}", "--no-acls")
     inner.unlink()
-    return _patch_store(tmp / "express.psf.cix.xml", read, files[patches][0], names)
+    return _patch_store(tmp / CIX_OF_STORE, read, files[patches][0], names)
+
+
+def _reader(path: Path) -> Read:
+    def read(offset: int, size: int) -> bytes:
+        with open(path, "rb") as f:
+            f.seek(offset)
+            return f.read(size)
+
+    return read
 
 
 def _patch_store(cix: Path, read: Read, start: int, names: Set[str]) -> Members:
@@ -193,10 +203,14 @@ def _cabinet_members(cabinet: Path, names: Set[str], tmp: Path) -> Members:
     """The members of a cabinet, and of the ones that it has. Each cabinet is deleted once it is read"""
     members: Members = {}
     root = Path(str(cabinet) + ".d")
-    for path in _unpack(cabinet, root, ["*.cab", CIX_OF_CABINET, *(f"*/{name}" for name in sorted(names))]):
+    lists = [CIX_OF_CABINET, CIX_OF_STORE]
+    for path in _unpack(cabinet, root, ["*.cab", "*.psf", *lists, *(f"*/{name}" for name in sorted(names))]):
         name = path.relative_to(root).as_posix()
         if name == CIX_OF_CABINET:
             members.update(_differential(cabinet, path, names))
+        elif name == CIX_OF_STORE:
+            # the patches are next to the cabinet
+            members.update(_patch_store(path, _reader(cabinet.with_suffix(".psf")), 0, names))
         elif _is_wanted(name, names):
             members[name] = path.read_bytes
         # one in a directory is a file of a component
@@ -296,6 +310,8 @@ def read_package(package: Package, wanted: Mapping[str, str], versions: Versions
             cabinet = Path(work, "update.msu")
             download(package.url, f"sha1:{package.sha1}", cabinet)
             members = _cabinet_members(cabinet, names, Path(work))
+        if not members:
+            raise ValueError(f"{package.url} has none of the files that it should have: is it in another format?")
         for path, read in members.items():
             name, kind = PurePosixPath(path).name, PurePosixPath(path).parent.name
             if kind == "f":
