@@ -49,14 +49,14 @@ def test_migration(driver, monkeypatch):
     # more batches than one
     monkeypatch.setattr(migrate_module, "BATCH_SIZE", 1)
     changes = migrate(driver, MANIFESTS)
-    assert changes == {
+    # the extractors that are newer than this graph have nothing to migrate
+    assert {step: count for step, count in changes.items() if count} == {
         "MIME types hashed": 2,
         "MIME type edges named": 3,
         "registry value types converted": 1,
         "filetype run records": 3,
         "winreg run records": 1,
         "symbols run records": 2,
-        "syscalls run records": 0,
         "plugin runs deleted": 2,
     }
     assert {m.name for m in stored_manifests(driver)} == {"filesystem", *(m.name for m in MANIFESTS)}
