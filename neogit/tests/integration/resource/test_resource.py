@@ -384,3 +384,20 @@ def test_attach_stores_a_resource_of_the_root_tree_once(neogit, tmp_path):
     neogit.attach(second, evolve(manifest, version=2), [Item("Owner", "/file", {"uid": 2})])
     assert query(neogit, found) == [("/file", 2)]
     assert mismatches(neogit) == []
+
+
+def test_fsck_checks_what_a_previous_version_stored(neogit, tmp_path):
+    def boxes(version, prop):
+        edges = (Edge("Tree", "HAS_BOX", "Box", "tree", "Boxes"), Edge("Box", "HAS_TOY", "Toy"))
+        return Manifest("boxes", version, {"Box": {prop: Prop("int")}, "Toy": {}}, edges)
+
+    neogit.init()
+    (tmp_path / "file").touch()
+    commit = neogit.commit("commit", tmp_path)
+    for version, prop in ((1, "size"), (2, "width")):
+        items = [Item("Box", "box", {prop: 1}, children=[Item("Toy", "toy")])]
+        neogit.attach(commit, boxes(version, prop), items)
+    assert query(neogit, "MATCH (b:Box) RETURN count(b)") == [(2,)]
+    assert mismatches(neogit) == []
+    query(neogit, "MATCH (b:Box {size: 1}) SET b.size = 2")
+    assert mismatches(neogit) == ["Box"]

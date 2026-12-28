@@ -50,11 +50,14 @@ def _projection(node: str, props: Iterable[str]) -> str:
 
 def _check_kind(driver: Driver, manifest: Manifest, kind: str, limit: Optional[int]) -> Iterator[Checked]:
     edges = [e for e in manifest.edges if e.from_kind == kind]
+    # hash v1 covers them all, and a node of a previous version can have one that the manifest dropped since. The kinds
+    # hashed otherwise have more on their nodes than what they hash
+    props_of_node = "properties(n)" if kind not in manifest.hashers else _projection("n", manifest.kinds[kind])
     child_props = {prop for e in edges for prop in manifest.kinds[e.to_kind]}
     query = f"""
     MATCH (n:{kind})
     {"" if limit is None else "WITH n LIMIT $limit"}
-    RETURN n.hash AS hash, {_projection("n", manifest.kinds[kind])} AS props, COLLECT {{
+    RETURN n.hash AS hash, {props_of_node} AS props, COLLECT {{
         MATCH (n)-[r:{"|".join({e.rel for e in edges})}]->(c)
         RETURN [labels(c)[0], coalesce(r.name, ""), c.hash, {_projection("c", child_props)}]
         ORDER BY id(r)
@@ -68,7 +71,7 @@ def _check_kind(driver: Driver, manifest: Manifest, kind: str, limit: Optional[i
                 yield Checked(kind, stored_hash, None)
                 continue
             # a property that is not set is null in a projection
-            props = {name: value for name, value in props.items() if value is not None}
+            props = {name: value for name, value in props.items() if value is not None and name != "hash"}
             yield Checked(kind, stored_hash, manifest.hash(kind, props, b"", [Child(*c) for c in children]))
 
 
