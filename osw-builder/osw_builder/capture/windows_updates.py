@@ -219,11 +219,13 @@ class Bytes:
         self.files: Dict[str, File] = {}
         self.holders: Dict[str, Dict[str, date]] = {}
         self.first: Dict[str, List[File]] = {}
-        for line in lines:
+        self.line_of: Dict[str, int] = {}
+        for number, line in enumerate(lines):
             for file in line.first.values():
                 self.files[file.sha256] = file
                 self.first.setdefault(file.name, []).append(file)
             for update in line.updates:
+                self.line_of[update.name] = number
                 for file in update.files.values():
                     self.files[file.sha256] = file
                     self.holders.setdefault(file.sha256, {})[update.name] = update.day
@@ -231,7 +233,8 @@ class Bytes:
         self.found: Dict[str, str] = {}
         self.packages: Dict[str, int] = {}
         self.not_on_symbols: Set[str] = set()
-        self.not_rebuilt: Set[str] = set()
+        # files and lines: the patches of a line all start from its first version
+        self.not_rebuilt: Set[Tuple[str, int]] = set()
 
     def path(self, file: File) -> Path:
         return self.directory / file.sha256
@@ -275,13 +278,13 @@ class Bytes:
 
     def _from_packages(self, update: Update, files: Sequence[File], reading: Sequence[str]):
         """From this update or, when the catalogue does not have it any more, from another one that has the same file"""
-        wanted = {file.sha256: file for file in files if file.sha256 not in self.not_rebuilt}
+        wanted = {file.sha256: file for file in files}
         tried = set(reading)
         while wanted:
             holders: Dict[str, List[str]] = {}
             for sha256 in wanted:
                 for name in self.holders.get(sha256, {}):
-                    if name not in tried:
+                    if name not in tried and (sha256, self.line_of[name]) not in self.not_rebuilt:
                         holders.setdefault(name, []).append(sha256)
             if not holders:
                 return
@@ -297,12 +300,13 @@ class Bytes:
             package = find_package(self.catalogue["catalogue"], name)
             if package is None:
                 continue
-            asked = [wanted.pop(sha256) for sha256 in holders[name]]
+            asked = [wanted[sha256] for sha256 in holders[name]]
             self._read(update, name, package, asked, [*reading, name])
             for file in asked:
-                # another package would need the same first version
-                if file.sha256 not in self.found:
-                    self.not_rebuilt.add(file.sha256)
+                if file.sha256 in self.found:
+                    del wanted[file.sha256]
+                else:
+                    self.not_rebuilt.add((file.sha256, self.line_of[name]))
                     logging.warning("%s has %s, but not the version that its patch starts from", name, file.path)
 
     def _read(self, update: Update, name: str, package: Package, files: Sequence[File], reading: Sequence[str]):

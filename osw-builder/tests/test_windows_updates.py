@@ -254,6 +254,28 @@ def test_package_with_a_patch_that_starts_from_an_unknown_file_is_read_once(run)
     assert all(c.hashes[LOADER] == sha1("loader 1") for c in captures)
 
 
+def test_file_that_another_line_can_rebuild(tmp_path):
+    """The same list came to two lines, and the first version of the first line is not known"""
+    entries = entry(LIST, "list", [KB1, ("9", "KB9", "2020-02-02", 1)])
+    lines = [windows_updates.read_line({"driversipolicy.p7b": entries}, [version], [LIST]) for version in ("1", "9")]
+    requested = []
+
+    def read_package(package, wanted, _versions, _tmp):
+        requested.append(package.url)
+        return {sha256("list"): b"list"} if package.url == "KB9" else {}
+
+    catalogue = {"catalogue": "", "packages_since": date(2020, 1, 1)}
+    got = windows_updates.Bytes(catalogue, lines, tmp_path, "packages", None, lambda _: None, False)
+    with (
+        patch.object(windows_updates, "find_package", lambda _, name: msu.Package(name, "", 1)),
+        patch.object(windows_updates, "read_package", read_package),
+    ):
+        for update, state in windows_updates.states(lines[0]):
+            got.get(update, list(state.values()))
+    assert requested == ["KB1", "KB9"]
+    assert got.path(lines[0].updates[0].files[LIST]).read_text() == "list"
+
+
 def test_file_without_bytes_is_committed_by_its_hash(run):
     captures, _, _ = run(symbols=["kernel 1", "another copy " + sha256("kernel 2")], packages={"KB3": ["list 3"]})
     first = captures[-1]
