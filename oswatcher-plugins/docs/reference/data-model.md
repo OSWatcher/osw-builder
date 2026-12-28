@@ -8,7 +8,7 @@ Every node has a unique `hash`, and every relationship a `name`. The same tables
 the graph: `MATCH (m:Manifest) RETURN m.name, m.json`.
 
 `Blob.extracted_<extractor>` is the version of the extractor that processed the file, or its opposite if the file was
-unavailable for this version.
+unavailable for this version. On the root `Tree` of a commit, it is the version that analyzed every file of the commit.
 
 ## filetype
 
@@ -248,8 +248,10 @@ absent. The flags are 0 or 1, and have the meaning of [checksec.py](https://gith
 | | `canary`, `nx`, `stripped` | integer | Flags |
 | | `cet_ibt`, `cet_shstk` | integer | Flags, x86 only |
 | | `fortified` | integer | Number of imported `*_chk` functions |
+| | `fortifiable` | integer | Number of imported functions that have such a variant in glibc, and are called without it. A fortified binary has some: the compiler keeps a call that it proves safe, or cannot check. With `fortified` = 0 too, there is nothing to fortify |
 | | `rpath`, `runpath`, `interp`, `build_id` | string | |
 | | `comment` | string | The compilers, from `.comment`, separated by `; ` |
+| | `go` | integer | Flag: linked by Go. Its own code has no canary, by design |
 | | `ifunc` | integer | Number of `GNU_IFUNC` symbols |
 | | `init_array` | integer | Number of constructors |
 | | `text_size`, `bss_size` | integer | Size of `.text` and `.bss` |

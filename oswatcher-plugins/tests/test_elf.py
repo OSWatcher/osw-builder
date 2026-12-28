@@ -80,6 +80,29 @@ def test_canary_and_fortified(tmp_path):
     assert (elf.props["canary"], elf.props["fortified"]) == (0, 0)
 
 
+def test_fortifiable_imports(tmp_path):
+    """The ones that have a checked variant, with it or not: puts has none"""
+    (golden,) = extract(GOLDEN)
+    assert (golden.props["fortified"], golden.props["fortifiable"]) == (1, 0)
+    image = GOLDEN.read_bytes().replace(b"\0optional\0", b"\0snprintf\0").replace(b"\0puts\0", b"\0gets\0")
+    (tmp_path / "file").write_bytes(image)
+    (elf,) = extract(tmp_path / "file")
+    assert (elf.props["fortified"], elf.props["fortifiable"]) == (1, 2)
+
+
+def test_go_binary(tmp_path):
+    """Its build ID is in a note of its own, that a binary without section headers still has"""
+    gnu, go = struct.pack("<3I4s", 4, 20, 3, b"GNU"), struct.pack("<3I4s", 4, 20, 4, b"Go")
+    image = bytearray(GOLDEN.read_bytes())
+    assert image.count(gnu) == 1
+    image = image.replace(gnu, go)
+    struct.pack_into("<Q", image, 0x28, 0)
+    struct.pack_into("<HH", image, 0x3C, 0, 0)
+    (tmp_path / "file").write_bytes(image)
+    (golden,), (elf,) = extract(GOLDEN), extract(tmp_path / "file")
+    assert (golden.props["go"], elf.props["go"]) == (0, 1)
+
+
 def test_relocatable_objects_give_nothing(tmp_path):
     image = bytearray(GOLDEN.read_bytes())
     struct.pack_into("<H", image, 16, 1)

@@ -22,6 +22,19 @@ Tag = lief.ELF.DYNAMIC_TAGS
 FILE_TYPES = {"EXECUTABLE": "exec", "DYNAMIC": "dyn"}
 SYMBOL_TYPES = {"GNU_IFUNC": "ifunc"}
 SHN_UNDEF = 0
+# The functions that glibc has a checked variant of: __<name>_chk. Not poll, ppoll, inet_ntop and inet_pton, which got
+# theirs years after the others: the binaries of an old distribution could not use it
+FORTIFIABLE = frozenset(
+    """
+    asprintf confstr dprintf explicit_bzero fgets fgets_unlocked fgetws fgetws_unlocked fprintf fread fread_unlocked
+    fwprintf getcwd getdomainname getgroups gethostname getlogin_r gets getwd longjmp _longjmp siglongjmp mbsnrtowcs
+    mbsrtowcs mbstowcs memcpy memmove mempcpy memset memset_explicit obstack_printf obstack_vprintf pread pread64 printf
+    ptsname_r read readlink readlinkat realpath recv recvfrom snprintf sprintf stpcpy stpncpy strcat strcpy strlcat
+    strlcpy strncat strncpy swprintf syslog ttyname_r vasprintf vdprintf vfprintf vfwprintf vprintf vsnprintf vsprintf
+    vswprintf vsyslog vwprintf wcpcpy wcpncpy wcrtomb wcscat wcscpy wcslcat wcslcpy wcsncat wcsncpy wcsnrtombs wcsrtombs
+    wcstombs wctomb wmemcpy wmemmove wmempcpy wmemset wprintf
+    """.split()
+)
 # as printed by readelf
 SECTION_FLAGS = {
     0x1: "W",
@@ -139,6 +152,11 @@ def _build_id(elf) -> Optional[str]:
     return None
 
 
+def _is_go(elf) -> bool:
+    """The linker of Go stores its own build ID, in a note of its own: .note.go.buildid"""
+    return any(text(note.name) == "Go" for note in elf.notes)
+
+
 def _x86_features(elf) -> Set[str]:
     return {
         enum_name(feature)
@@ -183,6 +201,7 @@ def _props(elf, file_type: str) -> Dict[str, PropValue]:
     machine = enum_name(elf.header.machine_type).lower()
     symbols = [(text(s.name), s) for s in elf.dynamic_symbols] + [(text(s.name), s) for s in elf.static_symbols]
     names = {name for name, _ in symbols}
+    imports = {text(s.name) for s in elf.dynamic_symbols if s.shndx == SHN_UNDEF}
     # .symtab repeats the ones of .dynsym, with their version in the name
     ifuncs = {(name.split("@")[0], s.value) for name, s in symbols if enum_name(s.type) == "GNU_IFUNC"}
     executable = file_type == "exec" or elf.has(Tag.DEBUG)
@@ -196,11 +215,13 @@ def _props(elf, file_type: str) -> Dict[str, PropValue]:
         "canary": int(not names.isdisjoint(("__stack_chk_fail", "__intel_security_cookie"))),
         "nx": int(elf.has_nx),
         "fortified": sum(s.shndx == SHN_UNDEF and text(s.name).endswith("_chk") for s in elf.dynamic_symbols),
+        "fortifiable": len(imports & FORTIFIABLE),
         "rpath": text(rpath.rpath) if rpath else None,
         "runpath": text(runpath.runpath) if runpath else None,
         "interp": _interp(elf),
         "build_id": _build_id(elf),
         "comment": _comment(elf),
+        "go": int(_is_go(elf)),
         "ifunc": len(ifuncs),
         "init_array": _init_array(elf),
         "text_size": _section_size(elf, ".text"),
@@ -216,7 +237,7 @@ def _props(elf, file_type: str) -> Dict[str, PropValue]:
 class ElfExtractor:
     manifest = Manifest(
         name="elf",
-        version=1,
+        version=2,
         kinds={
             "Elf": {
                 "type": Prop("string"),
@@ -226,6 +247,7 @@ class ElfExtractor:
                 "canary": Prop("int", "flag"),
                 "nx": Prop("int", "flag"),
                 "fortified": Prop("int"),
+                "fortifiable": Prop("int"),
                 "cet_ibt": Prop("int", "flag"),
                 "cet_shstk": Prop("int", "flag"),
                 "rpath": Prop("string"),
@@ -233,6 +255,7 @@ class ElfExtractor:
                 "interp": Prop("string"),
                 "build_id": Prop("string"),
                 "comment": Prop("string"),
+                "go": Prop("int", "flag"),
                 "ifunc": Prop("int"),
                 "init_array": Prop("int"),
                 "text_size": Prop("int"),
