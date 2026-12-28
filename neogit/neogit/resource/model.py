@@ -33,7 +33,7 @@ _canonical_json = json.JSONEncoder(sort_keys=True, separators=(",", ":"), ensure
 # manifest names, labels, relationship types and properties are interpolated into Cypher
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _PROP_TYPES = {"string": str, "int": int}
-_PROP_FORMATS = (None, "hex", "json")
+_PROP_FORMATS = (None, "hex", "json", "flag")
 
 
 def _check_identifiers(*names: str):
@@ -69,7 +69,7 @@ def hash_v1(kind: str, props: Mapping[str, PropValue], content: Content, childre
 
 @frozen
 class Prop:
-    """A property stored on a node. The format is a display hint"""
+    """A property stored on a node. The format is a display hint: an int that is 0 or 1 is a flag"""
 
     type: str
     format: Optional[str] = None

@@ -79,7 +79,7 @@ def test_manifest_json_round_trip():
     manifest = Manifest(
         "demo",
         3,
-        {"Struct": {"size": Prop("int", "hex"), "kind": Prop("string")}},
+        {"Struct": {"size": Prop("int", "hex"), "packed": Prop("int", "flag"), "kind": Prop("string")}},
         (Edge("Blob", "HAS_STRUCT", "Struct", "struct", "Structs"), Edge("Struct", "HAS_CHILD", "Struct")),
     )
     assert Manifest.from_json(manifest.to_json()) == manifest
@@ -123,6 +123,7 @@ def test_invalid_manifest_is_rejected(change, error):
         '{"name": "a", "version": 1, "kinds": {}}',
         '{"name": "a", "version": 1, "kinds": {"A": {"props": {"p": {"type": "float"}}}}, "edges": []}',
         '{"name": "a", "version": 1, "kinds": {"A": {"props": {"p": {"kind": "int"}}}}, "edges": []}',
+        '{"name": "a", "version": 1, "kinds": {"A": {"props": {"p": {"type": "int", "format": "bool"}}}}, "edges": []}',
     ],
 )
 def test_malformed_json_is_rejected(text):
