@@ -136,6 +136,38 @@ def test_version_bump_extracts_the_stale_blobs(neogit, release, tmp_path):
     assert entry_points(neogit) == [("v2",), ("v2",)]
 
 
+def complete(neogit):
+    """The run records of the roots, by commit"""
+    return dict(query(neogit, "MATCH (c:Commit)-[:OWNS_FILESYSTEM]->(t:Tree) RETURN c.name, t.extracted_ini"))
+
+
+def test_commit_is_complete_when_nothing_is_left_to_extract(neogit, release, tmp_path):
+    neogit.extract(release, [Spy(error=OSError("disk full"))])
+    assert complete(neogit) == {"release": None}
+    neogit.extract(release, [Spy()])
+    assert complete(neogit) == {"release": 1}
+    # shares a file with the first commit, and nobody looked at the other one
+    (tmp_path / "b.INI").write_text("[b]\nk = 3\n")
+    update = neogit.commit("update", tmp_path)
+    assert complete(neogit) == {"release": 1, "update": None}
+    # what can never be had is not left to extract
+    neogit.extract(update, [Spy(version=2, error=Unavailable())])
+    assert complete(neogit) == {"release": 1, "update": 2}
+
+
+def test_commit_without_mime_types_is_not_complete(neogit, release):
+    by_type = Spy()
+    by_type.select = Select(paths=("*.ini",), mime_types=("text/x-ini",))
+    report = neogit.extract(release, [by_type])["ini"]
+    assert (report.extracted, report.untyped) == (0, 4)
+    assert complete(neogit) == {"release": None}
+    # the same types, but for every file
+    types = Mime()
+    types.select = Select()
+    assert neogit.extract(release, [by_type, types])["ini"].untyped == 0
+    assert complete(neogit) == {"release": 1}
+
+
 def test_unavailable_is_recorded(neogit, release):
     report = neogit.extract(release, [Spy(error=Unavailable("no PDB"))])["ini"]
     assert (report.extracted, report.unavailable, report.failed) == (0, 2, {})

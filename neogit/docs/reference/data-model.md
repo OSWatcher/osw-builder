@@ -32,6 +32,8 @@ An extractor attaches its nodes below a `Blob`, and `Neogit.attach` below the ro
 
 `extracted_<manifest name>`, on the `Blob` or the `Tree`, tells what was extracted: the version of the manifest, or its opposite (`-1`) if that version found out that it cannot extract this file. Without the property, the file was not extracted yet.
 
+On the root `Tree` of a commit, the same property tells that this version of the extractor has nothing left to extract from the files of the commit. Without it, or with an older version, some files can have nothing attached because nobody looked at them: do not count.
+
 Kinds use `hash v1` unless their manifest has its own function:
 
 ```

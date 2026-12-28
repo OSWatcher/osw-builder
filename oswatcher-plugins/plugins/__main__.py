@@ -60,6 +60,8 @@ def extract(debug: bool, force: bool, retry_unavailable: bool, commit_hash: str,
         )
         for path, error in report.failed.items():
             click.echo(f"  {path}: {error!r}")
+        if report.untyped:
+            click.echo(f"  {report.untyped} files have no MIME type: the commit is only partly analyzed, run filetype")
     if any(report.failed for report in reports.values()):
         sys.exit(1)
 

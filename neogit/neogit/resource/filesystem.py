@@ -10,6 +10,7 @@ from neo4j import Record, Session
 
 from .model import Child, Content, Edge, Manifest, PropValue
 
+TREE = "Tree"
 BLOB = "Blob"
 
 
@@ -20,7 +21,7 @@ def _hash_tree(props: Mapping[str, PropValue], content: Content, children: Seque
     graph does not tell which ones, so fsck reports these trees.
     """
     digest = sha1()
-    for child in sorted(children, key=lambda c: (c.kind != "Tree", c.name)):
+    for child in sorted(children, key=lambda c: (c.kind != TREE, c.name)):
         digest.update(f"{child.name}{child.hash}\n".encode())
     return digest.hexdigest()
 
@@ -28,13 +29,13 @@ def _hash_tree(props: Mapping[str, PropValue], content: Content, children: Seque
 FILESYSTEM = Manifest(
     name="filesystem",
     version=1,
-    kinds={"Tree": {}, BLOB: {}},
+    kinds={TREE: {}, BLOB: {}},
     edges=(
-        Edge("Commit", "OWNS_FILESYSTEM", "Tree", display="tree", title="Filesystem"),
-        Edge("Tree", "HAS_CHILD_TREE", "Tree"),
-        Edge("Tree", "HAS_CHILD_BLOB", BLOB),
+        Edge("Commit", "OWNS_FILESYSTEM", TREE, display="tree", title="Filesystem"),
+        Edge(TREE, "HAS_CHILD_TREE", TREE),
+        Edge(TREE, "HAS_CHILD_BLOB", BLOB),
     ),
-    hashers={"Tree": _hash_tree},
+    hashers={TREE: _hash_tree},
 )
 
 

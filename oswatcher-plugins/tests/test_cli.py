@@ -50,3 +50,9 @@ def test_a_failed_file_fails_the_command(failed, exit_code):
     result, _ = run("extract", "commit", reports={"winreg": Report(1, 2, 3, failed), "filetype": Report()})
     assert result.exit_code == exit_code
     assert f"winreg: 1 extracted, 2 already done, 3 unavailable, {len(failed)} failed" in result.output
+
+
+def test_files_without_a_type_are_told():
+    result, _ = run("extract", "commit", "elf", reports={"elf": Report(untyped=12)})
+    assert result.exit_code == 0
+    assert "12 files have no MIME type" in result.output

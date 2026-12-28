@@ -10,4 +10,14 @@ from .filesystem import FILESYSTEM
 from .fsck import Checked, fsck, installed_manifests
 from .model import Child, Edge, Extractor, Hasher, Item, Manifest, Prop, Ref, Select, Source, Unavailable, hash_v1
 from .runner import BlobSource, Report, extract_tree
-from .store import Link, Node, persist, record_unavailable, recorded_version, register, rows, stored_manifests
+from .store import (
+    Link,
+    Node,
+    persist,
+    record_complete,
+    record_unavailable,
+    recorded_version,
+    register,
+    rows,
+    stored_manifests,
+)

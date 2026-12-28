@@ -180,6 +180,12 @@ def recorded_version(driver: Driver, manifest: Manifest, source_kind: str, sourc
         return None if record is None else record[0]
 
 
+def record_complete(driver: Driver, manifest: Manifest, source_kind: str, source_hash: str):
+    """Record that this version extracted everything there is below a source, which keeps what is attached to it"""
+    with driver.session() as session:
+        session.execute_write(_write_record, manifest, source_kind, source_hash, manifest.version)
+
+
 def record_unavailable(driver: Driver, manifest: Manifest, source_kind: str, source_hash: str):
     """Record that this version cannot extract the source. What a previous version attached stays"""
     with driver.session() as session:

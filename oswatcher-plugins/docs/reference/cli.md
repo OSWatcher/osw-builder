@@ -15,7 +15,9 @@ store thousands of nodes per binary. The order of the names does not matter: `sy
 | `--retry-unavailable` | Extract again the files recorded as unavailable, such as a binary without a PDB on the symbol server |
 | `-d`, `--debug` | Debug output |
 
-It prints one line per extractor, with the number of files: extracted, already done, unavailable, failed.
+It prints one line per extractor, with the number of files: extracted, already done, unavailable, failed. When none is left, it
+records that the extractor analyzed the whole commit: a census only counts such commits. An extractor that needs MIME types
+does not, when some files have none.
 
 The exit status is 1 if a file failed. A failure does not stop the other files, and the next run tries the file again.
 
