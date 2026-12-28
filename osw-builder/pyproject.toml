@@ -111,6 +111,8 @@ module = [
     "guestfs.*",
     "ansible_runner.*",
     "neogit.*",
+    # it has types, but the checks of the CI only install the development dependencies
+    "neo4j.*",
     "libvirt.*",
     "hcl2.*",
 ]
