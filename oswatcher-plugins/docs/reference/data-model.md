@@ -529,6 +529,45 @@ another rule about it.
 them all. A file that is only signed by a catalog has no `PeSigner`, and most files of Windows are, so such a rule cannot be
 decided for them.
 
+## component
+
+The components of Windows, from their manifests in `/Windows/WinSxS/Manifests`. A manifest has one component. Its dependencies
+are not stored.
+
+| Relationship | `name` |
+|---|---|
+| `(Blob)-[:HAS_COMPONENT]->(Component)` | Name of the component |
+| `(Component)-[:HAS_FILE]->(ComponentFile)` | `path`, or `name` for a file that is only in WinSxS |
+| `(Component)-[:HAS_KEY]->(ComponentKey)` | `key` |
+| `(ComponentKey)-[:HAS_VALUE]->(ComponentValue)` | `name`, or `(default)` |
+| `(Component)-[:HAS_DESCRIPTOR]->(ComponentDescriptor)` | `name` |
+
+A second child with the same name is `name#2`.
+
+| Node | Property | Type | Description |
+|---|---|---|---|
+| `Component` | `name`, `version`, `language`, `public_key_token`, `version_scope`, `type` | string | Its identity, as declared |
+| | `architecture` | string | `amd64`, `x86`, `msil`, or `wow64`: the 32-bit files of a 64-bit system |
+| `ComponentFile` | `name` | string | In the directory of the component in WinSxS |
+| | `path` | string | Where it is installed: `/Windows/System32/ci.dll`. A file with hard links has one node per path |
+| | `digest`, `algorithm` | string | Of the whole file, `sha256` except in Windows XP. Not the hash of a `Blob`, which is a SHA-1 |
+| | `descriptor` | string | Name of a `ComponentDescriptor` of the same component |
+| `ComponentKey` | `key` | string | `HKEY_LOCAL_MACHINE\SOFTWARE\...` |
+| | `descriptor` | string | As above |
+| `ComponentValue` | `name` | string | Absent for the default value |
+| | `type`, `value` | string | As written in the manifest: `REG_DWORD`, `0x00000001`. Cut after 256 characters, but `hash` covers all of it, and the key |
+| `ComponentKey`, `ComponentValue` | `owner` | integer | 1 or 0 if the manifest tells whether the component owns it: before Windows 10 mostly |
+| `ComponentDescriptor` | `name`, `sddl` | string | |
+
+- **A manifest declares, it does not prove.** WinSxS also has the manifests of features that are turned off and of versions that
+  were replaced. A file is installed if the commit has its path.
+- The values are the defaults of Microsoft, not the content of a registry.
+- The variables of the paths, such as `$(runtime.system32)`, are replaced by what they are on a 64-bit system: `/Windows/SysWOW64` for
+  the architectures `x86` and `wow64`. One that is not known is kept. The case is the one of the manifest: ignore it to
+  compare with the path of a file.
+
+[Which component owns a path](../how-to/query-data.md#which-component-owns-a-path).
+
 ## strings
 
 Only stored by `runner extract <commit> strings`. The runs of at least 6 printable ASCII characters in `.rodata*` (ELF) or

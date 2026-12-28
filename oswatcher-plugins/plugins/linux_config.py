@@ -44,14 +44,12 @@ def numbered(names: Iterable[str]) -> Iterator[str]:
         yield unique
 
 
-def read_xml(src: Source, root_tag: str) -> Element:
+def parse_xml(data: bytes) -> Element:
     """The root of a document. Its DTD is not loaded, and a document that declares entities is refused"""
 
     def refuse_entity(name, *_):
         raise Unavailable(f"the document declares the entity {name}")
 
-    with src.local_path() as path:
-        data = path.read_bytes()
     builder = TreeBuilder()
     # not ElementTree.XMLParser, which expands the entities of the document
     parser = ParserCreate()
@@ -63,7 +61,12 @@ def read_xml(src: Source, root_tag: str) -> Element:
         parser.Parse(data, True)
     except (ExpatError, LookupError, ValueError) as e:
         raise Unavailable(f"not an XML document: {e}") from e
-    root = builder.close()
+    return builder.close()
+
+
+def read_xml(src: Source, root_tag: str) -> Element:
+    with src.local_path() as path:
+        root = parse_xml(path.read_bytes())
     if root.tag != root_tag:
         raise Unavailable(f"the root element is {root.tag}, not {root_tag}")
     return root

@@ -29,6 +29,7 @@ poetry install
 | `bootimage` | PE files that EFI or the Windows boot manager runs: shim, GRUB, Linux kernels, `bootmgfw.efi`, `winload.efi` | Authenticode hash, who signed it, SBAT generations, security version, and what a shim accepts and refuses |
 | `revocation` | Updates of the UEFI dbx, and SBAT levels | The images, certificates, generations and security versions that Secure Boot refuses |
 | `cipolicy` | Code integrity policies of Windows: driver block list, `*SiPolicy.p7b`, `*.cip` | The files and the signers that they deny or allow, with versions |
+| `component` | Component manifests of Windows, `WinSxS/Manifests` | The files that each component installs, with their hash, its registry keys and values, and their security descriptors |
 | `strings` | The same as `elf` and `pe` | Strings of the read-only data. Only runs when named |
 
 ## Usage
@@ -48,6 +49,7 @@ A graph written by version 0.14 or older must be migrated once, with `runner mig
 - A running Neo4j instance (configured via `neogit` settings), and the object storage used for the capture
 - `libmagic`
 - For the symbols of Ubuntu kernels: [`dwarf2json`](https://github.com/volatilityfoundation/dwarf2json), `ar` and `zstd` on `PATH`
+- For the components of Windows 10 and later: [`msdelta`](https://github.com/jlevere/msdelta) on `PATH`, and [a dictionary](docs/reference/cli.md#dictionary-of-the-manifests)
 
 ## Documentation
 

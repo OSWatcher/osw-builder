@@ -226,6 +226,26 @@ ORDER BY s.index
 
 ---
 
+## Components of Windows
+
+### Which component owns a path
+
+And since which commit, by the date of the commits.
+
+```cypher
+MATCH (f:ComponentFile)<-[:HAS_FILE]-(c:Component)<-[:HAS_COMPONENT]-(manifest:Blob)
+WHERE toLower(f.path) = toLower($path)
+MATCH (manifest)<-[:HAS_CHILD_BLOB]-()<-[:HAS_CHILD_TREE {name: "Manifests"}]-()<-[:HAS_CHILD_TREE]-()
+      <-[:HAS_CHILD_TREE]-()<-[:OWNS_FILESYSTEM]-(commit:Commit)
+WITH c.name AS component, c.architecture AS architecture, commit ORDER BY commit.date
+WITH component, architecture, collect(DISTINCT commit) AS commits
+RETURN component, architecture, size(commits) AS commits,
+       head(commits).name AS since, head(commits).date AS date, last(commits).name AS until
+ORDER BY date
+```
+
+---
+
 ## Several extractors
 
 ### Find PE Files with Specific Symbol

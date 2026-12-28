@@ -47,6 +47,7 @@ Without a name, all of them run except `strings`. `-f` extracts again what is al
 | `bootimage` | `bootimage.py` | PE files with an EFI subsystem, or the one of the Windows boot applications. Two instances: by MIME type, and by path for what libmagic does not recognise |
 | `revocation` | `revocation.py` | dbx updates, `dbx_info_msft*.json` and `SbatLevel.csv`, captured by `osw-builder capture_revocations` |
 | `cipolicy` | `cipolicy.py` | Code integrity policies of Windows, such as the driver block list. A format or a section that is not known is an error |
+| `component` | `component.py` | Manifests of WinSxS. The ones of Windows 10 and later need `msdelta` on `PATH` and `GPLUGINS_MANIFEST_DICTIONARY` |
 | `strings` | `strings.py` | On demand: thousands of nodes per binary. Selects like `elf` and `pe` |
 
 ## Environment
@@ -62,7 +63,8 @@ export NEOGIT_OBJECT__PROVIDER=minio NEOGIT_OBJECT__HOST=127.0.0.1 NEOGIT_OBJECT
 export NEOGIT_OBJECT__SECURE=false NEOGIT_OBJECT__KEY=<user> NEOGIT_OBJECT__SECRET_KEY=<password>
 ```
 
-This package's own Dynaconf prefix, `GPLUGINS`, currently has no settings. To run Neo4j and MinIO, see
+`GPLUGINS_MANIFEST_DICTIONARY` is the path of the dictionary of the compressed manifests, for `component`:
+[how to get it](docs/reference/cli.md#dictionary-of-the-manifests). To run Neo4j and MinIO, see
 [`AGENTS.md`](https://github.com/OSWatcher/oswatcher/blob/master/AGENTS.md) in the repo `OSWatcher/oswatcher`.
 
 ## Code map
@@ -72,7 +74,7 @@ This package's own Dynaconf prefix, `GPLUGINS`, currently has no settings. To ru
 | `plugins/__main__.py` | `runner` CLI |
 | `plugins/plugins/__init__.py` | `EXTRACTORS`: register new extractors here. `ON_DEMAND`: the ones that only run when named |
 | `plugins/plugins/symbols_service.py` | The `symbols` manifest and its items, shared by Windows and Linux |
-| `plugins/linux_config.py` | Readers of units and XML files, shared by the extractors of Linux configuration |
+| `plugins/linux_config.py` | Readers of units and XML files, shared by the extractors of Linux configuration. `component` parses its XML with it too |
 | `plugins/linux_kernel.py` | Version and architecture of a kernel image, shared by `linux_symbols` and `syscalls` |
 | `plugins/secure_boot.py` | Readers of certificates, PKCS #7, signature lists and SBAT, shared by `bootimage`, `revocation` and `cipolicy` |
 | `plugins/migrate.py` | Migration of the graphs written before the manifests |
@@ -89,8 +91,8 @@ stores and records. See [create-extractor.md](docs/how-to/create-extractor.md) a
 - The `winreg` and `symbols` manifests are read by the other repositories, and must stay equal to
   `docs/adr/manifests/` in `OSWatcher/oswatcher`.
 - `elf` and `pe` work around lief 0.14.0: read their comments before replacing code with a lief property.
-- **Never commit the hash of a boot image that is not revoked, nor a signed binary, nor a policy of Microsoft:** the
-  repository is public. The tests of Secure Boot and of the policies build their files.
+- **Never commit the hash of a boot image that is not revoked, nor a signed binary, nor a policy, a manifest or the
+  dictionary of the manifests of Microsoft:** the repository is public. The tests build their files.
 - `Struct` hashes depend on the order of the fields.
 - An extractor only gets the bytes and one path of a file: a blob shared by several commits is extracted once. The ones for
   a whole system have `extract_tree` instead, and get all the files that they select.

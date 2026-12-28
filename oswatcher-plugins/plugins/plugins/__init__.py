@@ -9,6 +9,7 @@ from .autoload import AutoloadExtractor
 from .bootimage import BootImageExtractor
 from .bus import BusExtractor
 from .cipolicy import CiPolicyExtractor
+from .component import ComponentExtractor
 from .dbus import DbusExtractor
 from .elf import ElfExtractor
 from .filetype import FileTypeExtractor
@@ -47,6 +48,7 @@ EXTRACTORS: Tuple[AnyExtractor, ...] = (
     BootImageExtractor(PeExtractor.select),
     RevocationExtractor(),
     CiPolicyExtractor(),
+    ComponentExtractor(),
 )
 
 # too large to run on every release: only when named

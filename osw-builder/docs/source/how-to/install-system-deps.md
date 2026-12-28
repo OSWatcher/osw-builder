@@ -11,7 +11,7 @@ osw-builder orchestrates several external tools. They are not Python packages, s
 | Docker | Runs the Packer build container (`ghcr.io/oswatcher/packer-templates`) |
 | `libguestfs-tools` | Reads the offline disk image during capture |
 | `sshpass` | Non-interactive SSH into VMs when installing updates |
-| `cabextract`, `wimtools`, [`msdelta`](https://github.com/jlevere/msdelta) | Read the packages of the Windows updates (`capture_updates` only) |
+| `cabextract`, `wimtools`, [`msdelta`](https://github.com/jlevere/msdelta) | Read the packages of the Windows updates (`capture_updates`). `msdelta` also decodes the component manifests (extractor `component`) |
 | Python 3.11+ and Poetry | Runtime and dependency management |
 
 ## On Debian / Ubuntu
