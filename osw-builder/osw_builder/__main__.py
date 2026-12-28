@@ -6,12 +6,14 @@ Usage:
     builder.py capture_history <package> [options]
     builder.py capture_media [<branch>] [options]
     builder.py capture_revocations [options]
+    builder.py capture_series [<image>] [options]
     builder.py (-h | --help)
 
 Arguments:
     <os_name>                           Name of the OS to capture (optional)
     <package>                           Debian binary package: commits each of its versions
     <branch>                            Installation media to capture the EFI files of (all of them if not given)
+    <image>                             Cloud image to capture the dated builds of (all of them if not given)
 
 Options:
     -h --help                           Display this message
@@ -27,6 +29,7 @@ Options:
     --arch=<ARCH>                       History: Debian architecture of the package (amd64 if not given)
     --ubuntu                            History: the package is one of Ubuntu
     --since=<DATE>                      History: only the versions published since that day (YYYY-MM-DD)
+    --min-free=<GB>                     Series: stop when the disk has less free space [Default: 150]
     --var <packer_args>...              Extra packer arguments
 """
 
@@ -48,6 +51,7 @@ from osw_builder.capture import (
     capture_media,
     capture_neogit,
     capture_revocations,
+    capture_series,
     create_branch,
     disk,
     open_image,
@@ -379,6 +383,10 @@ def main(args):
 
     if args["capture_revocations"]:
         capture_revocations()
+        return
+
+    if args["capture_series"]:
+        capture_series(args["<image>"], int(args["--min-free"]))
         return
 
 

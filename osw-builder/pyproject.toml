@@ -8,6 +8,7 @@ include = [
     "osw_builder/packer-templates/**",
     "osw_builder/boot_media.yaml",
     "osw_builder/default_settings.yaml",
+    "osw_builder/image_series.yaml",
 ]
 
 [tool.poetry.dependencies]

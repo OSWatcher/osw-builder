@@ -41,6 +41,9 @@ Expect one to two hours, mostly unattended. `<os_name>` is a `name:` in
   branch named after the OS. `--before` takes a commit **name**, not a hash.
 - Logs: `packer-build.log` and `vagrant.log` in the current directory.
 
+`poetry run osw-builder capture_series [<image>]` commits the first build of each quarter of the cloud images of `osw_builder/image_series.yaml`,
+on one branch per image, `cloud-builds/<image>`. It keeps no image, and stops when less than 150 GB are free (`--min-free`). Run it again to resume.
+
 `poetry run osw-builder capture_history <package> [--arch=arm64] [--since=YYYY-MM-DD]` commits every version of a Debian binary package,
 from snapshot.debian.org, on the branch `debian-pkg/<package>` (`:<arch>` is added if it is not amd64). With `--ubuntu`: from Launchpad, on
 `ubuntu-pkg/<package>`. Run it again to resume or to follow the package.
@@ -98,6 +101,7 @@ read-only. The capture creates the `objects` bucket.
 | `osw_builder/image_builder/` | Packer in Docker, answer files |
 | `osw_builder/vagrant/` | VM lifecycle and snapshots |
 | `osw_builder/capture/` | Capture sources (disk, root filesystem, Debian package), offline mount with libguestfs, privileged files, neogit commit |
+| `osw_builder/capture/series.py` | Dated builds of the cloud images, found in the directory listings |
 | `osw_builder/capture/boot_media.py`, `remote.py` | EFI files of the media: directory listings, and range requests into an ISO |
 | `osw_builder/capture/revocations.py` | dbx updates, their description by Microsoft, SBAT levels: from three git repositories |
 | `osw_builder/updates/` | Update search and install, Windows and Ubuntu |

@@ -1,6 +1,7 @@
 # CLI reference
 
-osw-builder exposes four commands through the `osw-builder` entry point: `capture_os`, `capture_history`, `capture_media` and `capture_revocations`.
+osw-builder exposes five commands through the `osw-builder` entry point: `capture_os`, `capture_series`, `capture_history`, `capture_media` and
+`capture_revocations`.
 
 ## `capture_os`
 
@@ -79,6 +80,29 @@ osw-builder capture_os ubuntu-22.04 --skip-neogit
 # Extra Packer resources, debug logging
 osw-builder capture_os ubuntu-22.04 --var cpus=4 -d
 ```
+
+## `capture_series`
+
+Capture a cloud image over time: the first build of each quarter that the distribution keeps, or of each month since 2026 for Ubuntu.
+
+```
+osw-builder capture_series [<image>] [--min-free=<GB>] [-d]
+```
+
+`<image>`
+: One of the images of `osw_builder/image_series.yaml`, such as `debian-12` or `ubuntu-cloud-22.04`. Default: all of them, about 200 builds.
+
+`--min-free=<GB>`
+: Stop before a build when the disk of `~/.cache` has less free space. Default: 150.
+
+Each image has its own branch, `cloud-builds/<image>`, next to the branch of its distribution, which has one commit per release. A
+commit is named after the image and the build (`debian-12-20230612-1409`), and dated by the build.
+
+The builds are captured one after the other, and an image is deleted once it is committed. A run only captures the builds that the branches do
+not have: run it again to resume, to try again the ones that failed, or to add the last quarter.
+
+The Debian images are the `generic` ones, with the kernel of a normal installation. `capture_os` takes `genericcloud`, whose kernel has a
+quarter of the modules: do not compare the modules of both.
 
 ## `capture_history`
 

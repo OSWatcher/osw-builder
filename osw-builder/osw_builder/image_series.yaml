@@ -1,0 +1,61 @@
+# Dated builds of the images of default_settings.yaml, by name. `osw-builder capture_series` takes the first one of each quarter.
+#
+# listing:   the page with one directory per build
+# file:      the image in this directory. {0} is the build
+# checksums: the file with the checksum of the image, next to it
+# first:     the oldest build to take, if it is not the oldest of the page
+# monthly:   from this year on, the first build of each month
+
+# The generic images have the kernel of a normal installation, the genericcloud ones have a kernel without most modules
+debian-10:
+  listing: https://cloud.debian.org/images/cloud/buster/
+  file: debian-10-generic-amd64-{0}.qcow2
+  checksums: SHA512SUMS
+  # the ten builds before this one have no checksums
+  first: 20201013-422
+debian-11:
+  listing: https://cloud.debian.org/images/cloud/bullseye/
+  file: debian-11-generic-amd64-{0}.qcow2
+  checksums: SHA512SUMS
+debian-12:
+  listing: https://cloud.debian.org/images/cloud/bookworm/
+  file: debian-12-generic-amd64-{0}.qcow2
+  checksums: SHA512SUMS
+  # there is one from before the release
+  first: 20230612-1409
+debian-13:
+  listing: https://cloud.debian.org/images/cloud/trixie/
+  file: debian-13-generic-amd64-{0}.qcow2
+  checksums: SHA512SUMS
+
+ubuntu-cloud-14.04:
+  listing: https://cloud-images.ubuntu.com/releases/trusty/
+  file: ubuntu-14.04-server-cloudimg-amd64-disk1.img
+  checksums: SHA256SUMS
+ubuntu-cloud-16.04:
+  listing: https://cloud-images.ubuntu.com/releases/xenial/
+  file: ubuntu-16.04-server-cloudimg-amd64-disk1.img
+  checksums: SHA256SUMS
+ubuntu-cloud-18.04:
+  listing: https://cloud-images.ubuntu.com/releases/bionic/
+  file: ubuntu-18.04-server-cloudimg-amd64.img
+  checksums: SHA256SUMS
+ubuntu-cloud-20.04:
+  listing: https://cloud-images.ubuntu.com/releases/focal/
+  file: ubuntu-20.04-server-cloudimg-amd64.img
+  checksums: SHA256SUMS
+ubuntu-cloud-22.04:
+  listing: https://cloud-images.ubuntu.com/releases/jammy/
+  file: ubuntu-22.04-server-cloudimg-amd64.img
+  checksums: SHA256SUMS
+  monthly: 2026
+ubuntu-cloud-24.04:
+  listing: https://cloud-images.ubuntu.com/releases/noble/
+  file: ubuntu-24.04-server-cloudimg-amd64.img
+  checksums: SHA256SUMS
+  monthly: 2026
+ubuntu-cloud-26.04:
+  listing: https://cloud-images.ubuntu.com/releases/resolute/
+  file: ubuntu-26.04-server-cloudimg-amd64.img
+  checksums: SHA256SUMS
+  monthly: 2026

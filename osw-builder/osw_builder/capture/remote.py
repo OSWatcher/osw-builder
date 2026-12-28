@@ -49,7 +49,7 @@ def _is_file_name(name: str) -> bool:
     return name not in ("", ".", "..") and "/" not in name
 
 
-def _links(url: str) -> Iterator[str]:
+def links(url: str) -> Iterator[str]:
     """What a directory listing leads to, one level below it"""
     page = get(url)
     # after the redirections
@@ -65,7 +65,7 @@ def _links(url: str) -> Iterator[str]:
 def download_directory(url: str, dest: Path) -> None:
     """The files below a directory that the server lists"""
     dest.mkdir(parents=True, exist_ok=True)
-    for target in dict.fromkeys(_links(url)):
+    for target in dict.fromkeys(links(url)):
         name = unquote(PurePosixPath(urlsplit(target).path).name)
         if target.endswith("/"):
             download_directory(target, dest / name)

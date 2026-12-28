@@ -125,14 +125,18 @@ def fetch(image: ImageSource) -> Path:
         logging.info("Using cached %s", cached)
         return cached
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    logging.info("Downloading %s to %s", image.source, cached)
     with TemporaryDirectory(dir=CACHE_DIR) as tmp:
         partial = Path(tmp) / cached.name
-        with urlopen(image.source, timeout=60) as response, open(partial, "wb") as out:
-            shutil.copyfileobj(response, out)
-        _verify(partial, image.checksum)
+        download(image.source, image.checksum, partial)
         partial.rename(cached)
     return cached
+
+
+def download(url: str, checksum: str, dest: Path) -> None:
+    logging.info("Downloading %s to %s", url, dest)
+    with urlopen(url, timeout=60) as response, open(dest, "wb") as out:
+        shutil.copyfileobj(response, out)
+    _verify(dest, checksum)
 
 
 def _verify(path: Path, checksum: str) -> None:
