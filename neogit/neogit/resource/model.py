@@ -21,6 +21,7 @@ from typing import (
     Sequence,
     Tuple,
     Union,
+    runtime_checkable,
 )
 
 from attrs import asdict, field, frozen
@@ -300,3 +301,25 @@ class Extractor(Protocol):
 
     def extract(self, src: Source) -> Iterable[Item]:
         """Yield the top-level items. Raises Unavailable if there will never be any"""
+
+
+@runtime_checkable
+class TreeExtractor(Protocol):
+    """Reads several files of a commit together. What it yields is about the whole system, attached to its root Tree
+
+    It has a manifest of its own, whose entry points are all on the Tree.
+    """
+
+    @property
+    def manifest(self) -> Manifest:
+        ...
+
+    @property
+    def select(self) -> Select:
+        """By path only"""
+
+    def extract_tree(self, files: Sequence[Source]) -> Iterable[Item]:
+        """Yield the items from all the files it selects, sorted by path. A file at two paths is there twice"""
+
+
+AnyExtractor = Union[Extractor, TreeExtractor]

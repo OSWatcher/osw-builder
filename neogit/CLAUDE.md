@@ -73,7 +73,7 @@ poetry run poe docs_build       # strict build (must pass)
 - `neogit/model/neo.py` — neomodel ORM nodes: `Commit`, `Branch`, `Tree`, `Blob`.
 - `neogit/core/` — filesystem node model + Merkle visitor (`core/merkle/filesystem.py`).
 - `neogit/merkle/` — Merkle tree builder + `hasher.py` (canonical Tree/Commit serialization).
-- `neogit/resource/` — resource contract: `model.py` (Item, Manifest, Extractor, hash v1), `store.py`
+- `neogit/resource/` — resource contract: `model.py` (Item, Manifest, Extractor, TreeExtractor, hash v1), `store.py`
   (generic persister), `runner.py` (`Neogit.extract`), `fsck.py`, `filesystem.py` (the `filesystem` manifest).
   No label or relationship type is hard-coded there: they come from the manifests.
 - `neogit/object_storage/` — storage abstraction: `fake`, `lib_cloud`, `thread_safe` wrapper.

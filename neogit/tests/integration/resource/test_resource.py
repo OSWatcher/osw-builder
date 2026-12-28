@@ -301,6 +301,70 @@ def test_fsck_uses_the_hashers_of_the_installed_packages(neogit, monkeypatch):
     assert {(r.hash, r.expected) for r in neogit.fsck(kind="IniSection")} == {("va1b1", "va1b1"), ("x", "y")}
 
 
+class Total:
+    """Reads all the ini files together"""
+
+    select = Select(paths=("*.ini",))
+
+    def __init__(self, version=1, error=None):
+        self.manifest = Manifest(
+            "total", version, {"Total": {"files": Prop("string")}}, (Edge("Tree", "HAS_TOTAL", "Total"),)
+        )
+        self.error = error
+        self.calls = 0
+
+    def extract_tree(self, files):
+        self.calls += 1
+        yield Item("Total", "total", {"files": " ".join(str(file.path) for file in files)})
+        if self.error is not None:
+            raise self.error
+
+
+TOTALS = """
+MATCH (c:Commit)-[:OWNS_FILESYSTEM]->(t:Tree) OPTIONAL MATCH (t)-[:HAS_TOTAL]->(n:Total)
+RETURN c.name, t.extracted_total, n.files
+"""
+
+
+def test_a_tree_extractor_reads_all_its_files_once(neogit, release, tmp_path):
+    # with another one, that has its own records
+    total, spy = Total(), Spy()
+    reports = neogit.extract(release, [total, spy])
+    assert (reports["total"].extracted, reports["ini"].extracted) == (1, 2)
+    # a file at two paths is there twice
+    assert query(neogit, TOTALS) == [("release", 1, "/a.ini /b.INI /copy-of-a.ini")]
+    assert query(neogit, "MATCH (b:Blob) WHERE b.extracted_total IS NOT NULL RETURN b") == []
+    # another commit with the same tree
+    same = neogit.commit("same", tmp_path)
+    assert neogit.extract(same, [total])["total"].skipped == 1
+    assert total.calls == 1
+    neogit.extract(same, [Total(version=2)])
+    assert {record for _, record, _ in query(neogit, TOTALS)} == {2}
+
+
+def test_a_tree_extractor_that_fails_leaves_the_commit_incomplete(neogit, release):
+    report = neogit.extract(release, [Total(error=OSError("disk full"))])["total"]
+    assert list(report.failed) == [PurePosixPath("/")] and not report.complete
+    assert query(neogit, TOTALS) == [("release", None, None)]
+    # what can never be had is recorded, and is not the version that the readers count
+    unavailable = Total(error=Unavailable())
+    neogit.extract(release, [unavailable])
+    neogit.extract(release, [unavailable])
+    assert query(neogit, TOTALS) == [("release", -1, None)]
+    assert unavailable.calls == 1
+    neogit.extract(release, [Total()], retry_unavailable=True)
+    assert query(neogit, TOTALS)[0][1] == 1
+
+
+def test_an_extractor_reads_what_its_manifest_says(neogit, release):
+    on_blob, by_type = Total(), Total()
+    on_blob.manifest = Spy().manifest
+    by_type.select = Select(mime_types=("text/plain",))
+    for extractor in (on_blob, by_type):
+        with pytest.raises(ValueError):
+            neogit.extract(release, [extractor])
+
+
 def test_attach_stores_a_resource_of_the_root_tree_once(neogit, tmp_path):
     manifest = Manifest(
         "owners", 1, {"Owner": {"uid": Prop("int")}}, (Edge("Tree", "HAS_OWNER", "Owner", "table", "Owners"),)

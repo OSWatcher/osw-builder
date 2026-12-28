@@ -5,18 +5,19 @@
 
 import logging
 from contextlib import contextmanager
+from functools import partial
 from itertools import groupby
 from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
-from typing import Callable, Dict, Iterator, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Set, Tuple
 
 from attrs import define, field, frozen
 from neo4j import Driver
 from neo4j.exceptions import DriverError, Neo4jError
 
 from .filesystem import BLOB, TREE, iter_blobs
-from .model import Extractor, Unavailable
-from .store import persist, record_complete, record_unavailable, register
+from .model import AnyExtractor, Item, Manifest, TreeExtractor, Unavailable
+from .store import persist, record_complete, record_unavailable, recorded_version, register
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +43,7 @@ class BlobSource:
 
 @define
 class Report:
-    """What an extractor did with the blobs it selects"""
+    """What an extractor did with the blobs it selects, or with the tree, if it reads several files together"""
 
     extracted: int = 0
     # already recorded, by this commit or another one
@@ -59,20 +60,30 @@ class Report:
         return not self.failed and not self.untyped
 
 
-def _by_mime_type(extractor: Extractor) -> bool:
+# hash and run record of the selected blobs, by path
+Selected = Dict[PurePosixPath, Tuple[str, Optional[int]]]
+
+
+def _by_mime_type(extractor: AnyExtractor) -> bool:
     return bool(extractor.select.mime_types)
 
 
-def _select(
-    driver: Driver, tree_hash: str, extractors: Sequence[Extractor]
-) -> Tuple[List[Dict[str, Tuple[PurePosixPath, Optional[int]]]], int]:
-    """For each extractor, the path and the run record of the blobs it selects, by blob hash
+def _check(extractor: AnyExtractor):
+    name = extractor.manifest.name
+    source = TREE if isinstance(extractor, TreeExtractor) else BLOB
+    if any(e.from_kind != source for e in extractor.manifest.entry_points):
+        raise ValueError(f"{name}: only a {source} can be extracted by this kind of extractor")
+    if isinstance(extractor, TreeExtractor) and _by_mime_type(extractor):
+        # shortcut: its record would also have to wait until every file has a type, do it when an extractor needs it
+        raise ValueError(f"{name}: what is about a whole tree is selected by path only")
 
-    Then the number of files whose MIME type is needed, and not known.
+
+def _select(driver: Driver, tree_hash: str, extractors: Sequence[AnyExtractor]) -> Tuple[List[Selected], int]:
+    """For each extractor, the blobs it selects. Then the number of files whose MIME type is needed, and not known
 
     Either all the extractors select by MIME type, or none.
     """
-    selected: List[Dict[str, Tuple[PurePosixPath, Optional[int]]]] = [{} for _ in extractors]
+    selected: List[Selected] = [{} for _ in extractors]
     props = [e.manifest.run_record for e in extractors]
     with_mime_types = _by_mime_type(extractors[0])
     untyped = 0
@@ -82,9 +93,7 @@ def _select(
             untyped += with_mime_types and not mime_types
             for extractor, record, blobs in zip(extractors, records, selected):
                 if extractor.select.matches(path, mime_types):
-                    # the order of the walk is not stable, the path given to the extractor must be
-                    if blob_hash not in blobs or path < blobs[blob_hash][0]:
-                        blobs[blob_hash] = (path, record)
+                    blobs[path] = (blob_hash, record)
     return selected, untyped
 
 
@@ -92,11 +101,13 @@ def extract_tree(
     driver: Driver,
     download: Download,
     tree_hash: str,
-    extractors: Sequence[Extractor],
+    extractors: Sequence[AnyExtractor],
     force: bool = False,
     retry_unavailable: bool = False,
 ) -> Dict[str, Report]:
     """Run each extractor on the blobs of a tree that it selects and that have no run record of its version
+
+    A TreeExtractor gets all of them at once, when the tree itself has no run record of its version.
 
     Extractors that share a manifest share their run records: they must not select the same blobs.
     The ones that select by MIME type run last: another one finds these types.
@@ -111,42 +122,62 @@ def extract_tree(
         The reports, by manifest name
     """
     for extractor in extractors:
-        if any(e.from_kind != BLOB for e in extractor.manifest.entry_points):
-            raise ValueError(f"{extractor.manifest.name}: only a {BLOB} can be extracted")
+        _check(extractor)
         register(driver, extractor.manifest)
+    reports = {e.manifest.name: Report() for e in extractors}
 
-    def selections():
-        for _, group in groupby(sorted(extractors, key=_by_mime_type), key=_by_mime_type):
-            group = list(group)
-            selected, untyped = _select(driver, tree_hash, group)
-            yield from ((extractor, blobs, untyped) for extractor, blobs in zip(group, selected))
+    def is_done(manifest: Manifest, record: Optional[int]) -> bool:
+        return not force and (record == manifest.version or (record == -manifest.version and not retry_unavailable))
 
-    reports: Dict[str, Report] = {}
-    for extractor, blobs, untyped in selections():
+    def run(manifest: Manifest, kind: str, node_hash: str, path: PurePosixPath, extract: Callable[[], Iterable[Item]]):
+        report = reports[manifest.name]
+        logger.info("%s: extracting %s", manifest.name, path)
+        try:
+            persist(driver, manifest, kind, node_hash, extract())
+            report.extracted += 1
+        except Unavailable as e:
+            logger.warning("%s: %s is unavailable: %s", manifest.name, path, e)
+            record_unavailable(driver, manifest, kind, node_hash)
+            report.unavailable += 1
+        except (DriverError, Neo4jError):
+            raise
+        except Exception as e:
+            logger.exception("%s: failed to extract %s", manifest.name, path)
+            report.failed[path] = e
+
+    pending = []
+    for extractor in extractors:
         manifest = extractor.manifest
-        report = reports.setdefault(manifest.name, Report())
-        report.untyped += untyped
-        done = () if force else (manifest.version,) if retry_unavailable else (manifest.version, -manifest.version)
-        for blob_hash, (path, record) in sorted(blobs.items(), key=lambda blob: blob[1][0]):
-            if record in done:
-                report.skipped += 1
+        # before the walk, which takes most of the time of a TreeExtractor
+        if isinstance(extractor, TreeExtractor) and is_done(
+            manifest, recorded_version(driver, manifest, TREE, tree_hash)
+        ):
+            reports[manifest.name].skipped += 1
+        else:
+            pending.append(extractor)
+
+    for _, members in groupby(sorted(pending, key=_by_mime_type), key=_by_mime_type):
+        group = list(members)
+        selected, untyped = _select(driver, tree_hash, group)
+        for extractor, blobs in zip(group, selected):
+            manifest = extractor.manifest
+            reports[manifest.name].untyped += untyped
+            # the order of the walk is not stable, what an extractor gets must be
+            sources = [BlobSource(blob_hash, path, download) for path, (blob_hash, _) in sorted(blobs.items())]
+            if isinstance(extractor, TreeExtractor):
+                run(manifest, TREE, tree_hash, PurePosixPath("/"), partial(extractor.extract_tree, sources))
                 continue
-            logger.info("%s: extracting %s", manifest.name, path)
-            try:
-                items = extractor.extract(BlobSource(blob_hash, path, download))
-                persist(driver, manifest, BLOB, blob_hash, items)
-                report.extracted += 1
-            except Unavailable as e:
-                logger.warning("%s: %s is unavailable: %s", manifest.name, path, e)
-                record_unavailable(driver, manifest, BLOB, blob_hash)
-                report.unavailable += 1
-            except (DriverError, Neo4jError):
-                raise
-            except Exception as e:
-                logger.exception("%s: failed to extract %s", manifest.name, path)
-                report.failed[path] = e
-    # after the loop: several extractors can share a manifest
-    for manifest in {e.manifest.name: e.manifest for e in extractors}.values():
+            seen: Set[str] = set()
+            for source in sources:
+                if source.hash in seen:
+                    continue
+                seen.add(source.hash)
+                if is_done(manifest, blobs[source.path][1]):
+                    reports[manifest.name].skipped += 1
+                else:
+                    run(manifest, BLOB, source.hash, source.path, partial(extractor.extract, source))
+    # after the loop: several extractors can share a manifest. A TreeExtractor already has the record of its tree
+    for manifest in {e.manifest.name: e.manifest for e in extractors if not isinstance(e, TreeExtractor)}.values():
         if reports[manifest.name].complete:
             record_complete(driver, manifest, TREE, tree_hash)
     return reports

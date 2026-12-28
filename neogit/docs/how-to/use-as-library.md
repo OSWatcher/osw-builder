@@ -91,7 +91,7 @@ neogit hashes the items, stores them, and records the version on each blob, so a
 my-package = "my_package.manifests:MANIFESTS"   # an iterable of Manifest
 ```
 
-A resource that describes the whole filesystem, not one file, is attached to the root `Tree` of the commit. Its entry point starts at `Tree`, and you give the items yourself:
+A resource that describes the whole filesystem, not one file, is attached to the root `Tree` of the commit. Its entry point starts at `Tree`. When several files tell it, write an extractor with `extract_tree(self, files)` instead of `extract(self, src)`: it gets all the files that it selects, by path only, and runs once per `Tree`. When something else tells it, give the items yourself:
 
 ```python
 git.attach(commit_hash, MANIFEST, items)   # does nothing if this Tree already has this version

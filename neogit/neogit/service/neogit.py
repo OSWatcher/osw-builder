@@ -23,8 +23,8 @@ from neogit.model.neo import Commit as NeoCommit
 from neogit.object_storage import ContainerAlreadyExists, LibcloudObjectStorage, TSObjectStorage
 from neogit.resource import (
     FILESYSTEM,
+    AnyExtractor,
     Checked,
-    Extractor,
     Item,
     Manifest,
     Report,
@@ -231,7 +231,7 @@ class Neogit:
     def extract(
         self,
         commit_hash: str,
-        extractors: Sequence[Extractor],
+        extractors: Sequence[AnyExtractor],
         force: bool = False,
         retry_unavailable: bool = False,
     ) -> Dict[str, Report]:
