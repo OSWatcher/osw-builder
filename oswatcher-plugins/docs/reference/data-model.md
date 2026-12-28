@@ -367,6 +367,7 @@ apply is absent.
 | Relationship | `name` |
 |---|---|
 | `(Blob)-[:HAS_PE]->(Pe)` | `pe` |
+| `(Pe)-[:HAS_SIGNER]->(PeSigner)` | Subject of the certificate |
 | `(Pe)-[:HAS_IMPORT]->(PeImport)` | `dll!function`, or `dll!#ordinal` |
 | `(Pe)-[:HAS_EXPORT]->(PeExport)` | Name of the function, or `#ordinal` |
 | `(Pe)-[:HAS_SECTION]->(PeSection)` | Name of the section |
@@ -395,7 +396,11 @@ A second child with the same name and other properties is `name (2)`.
 | | `signer`, `issuer` | string | Subject of the certificate that signed, and of the one that issued it. Absent if lief cannot read the signature, such as the ones of `sbsign` |
 | | `authenticode_sha1`, `authenticode_sha256` | string | What a signature, a catalog or a code integrity policy names the file by. Not the hash of the file. → [`CiFileRule`](#cipolicy) |
 | | `file_version` | string | The four numbers |
-| | `original_filename`, `company` | string | |
+| | `original_filename`, `internal_name`, `description`, `product`, `company` | string | |
+| `PeSigner` | `subject`, `issuer` | string | Common names. One node per certificate of the embedded signature, and of the ones nested in it, without those of the timestamp |
+| | `role` | string | `signer`, or `chain` for the certificates above it that the signature has |
+| | `tbs_hash` | string | Hash of the signed part of the certificate, with the algorithm of its own signature. → [`CiSigner`](#cipolicy) |
+| | `publisher`, `oem`, `ekus` | string | Of the signature, the same on each of its certificates: common name and usages of the certificate that signed, and name given by who made the signature. A rule tests them together with `tbs_hash` |
 | `PeImport` | `dll` | string | In lower case |
 | | `function` | string | |
 | | `delay` | integer | 1 if delay-loaded |
@@ -519,6 +524,10 @@ its Authenticode SHA-1 and SHA-256, and the ones of its first page. Nothing in t
 two can be equal to the `authenticode_*` of a file. In the driver block list of 2026-04, whose XML names them, 578 of the
 1,702 are hashes of a page. So a digest that leads to no stored file does not mean that the denied file is not stored: look for
 another rule about it.
+
+**A reference from a certificate is not a denial.** Most signer rules also want a publisher, an OEM or a file with a version: compare
+them all. A file that is only signed by a catalog has no `PeSigner`, and most files of Windows are, so such a rule cannot be
+decided for them.
 
 ## strings
 

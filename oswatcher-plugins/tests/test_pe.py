@@ -1,3 +1,4 @@
+import hashlib
 import struct
 from pathlib import PurePosixPath
 
@@ -5,7 +6,7 @@ import pytest
 
 from plugins.plugins.pe import PeExtractor
 from tests.golden import DATA, FileSource, extract_lines, golden_lines
-from tests.test_secure_boot import authenticode
+from tests.test_secure_boot import authenticode, certificate, sign, signature, tbs_certificate
 
 GOLDEN = DATA / "binaries" / "golden.dll"
 # offsets in golden.dll, a PE32+
@@ -171,6 +172,77 @@ def test_signature_that_lief_cannot_read(tmp_path):
     (pe,) = extract(tmp_path / "file")
     assert pe.props["signed"] == 1
     assert "signer" not in pe.props
+    assert [child for child in pe.children if child.kind == "PeSigner"] == []
+
+
+def test_signers(tmp_path):
+    """Everything that a rule of a code integrity policy tests is in one node"""
+    image = GOLDEN.read_bytes()
+    image += bytes(-len(image) % 8)
+    sha384 = "2a864886f70d01010c"
+    code_signing, driver = "2b06010505070303", "2b0601040182370a0306"
+    nested = signature(
+        authenticode(image), "Microsoft", "CA 2023", serial=2, ekus=(code_signing, driver), oem="Toys Ltd"
+    )
+    others = (
+        certificate("Root", "Root", 9, sha384),
+        certificate("Clock", "Clock CA", 3),
+        certificate("Clock CA", "Root", 4),
+    )
+    outer = signature(
+        authenticode(image, "sha1"), "Toys", "CA 2011", "2b0e03021a", ekus=(code_signing,), others=others, nested=nested
+    )
+    (tmp_path / "file").write_bytes(sign(image, outer))
+    (pe,) = extract(tmp_path / "file")
+    assert (pe.props["signer"], pe.props["issuer"]) == ("O=Toys, CN=Toys", "O=Toys, CN=CA 2011")
+    toys = {"publisher": "Toys", "ekus": "1.3.6.1.5.5.7.3.3"}
+    microsoft = {
+        "publisher": "Microsoft",
+        "oem": "Toys Ltd",
+        "ekus": "1.3.6.1.5.5.7.3.3, 1.3.6.1.4.1.311.10.3.6",
+    }
+
+    def tbs(*args, digest="sha256", **kwargs):
+        return hashlib.new(digest, tbs_certificate(*args, **kwargs)).hexdigest()
+
+    # without the certificates of the timestamp
+    assert {child.name: child.props for child in pe.children if child.kind == "PeSigner"} == {
+        "Toys": {
+            "subject": "Toys",
+            "issuer": "CA 2011",
+            "role": "signer",
+            "tbs_hash": tbs("Toys", "CA 2011", ekus=(code_signing,)),
+            **toys,
+        },
+        "CA 2011": {
+            "subject": "CA 2011",
+            "issuer": "Root",
+            "role": "chain",
+            "tbs_hash": tbs("CA 2011", "Root", 7),
+            **toys,
+        },
+        "Root": {
+            "subject": "Root",
+            "issuer": "Root",
+            "role": "chain",
+            "tbs_hash": tbs("Root", "Root", 9, sha384, digest="sha384"),
+            **toys,
+        },
+        "Microsoft": {
+            "subject": "Microsoft",
+            "issuer": "CA 2023",
+            "role": "signer",
+            "tbs_hash": tbs("Microsoft", "CA 2023", 2, ekus=(code_signing, driver)),
+            **microsoft,
+        },
+        "CA 2023": {
+            "subject": "CA 2023",
+            "issuer": "Root",
+            "role": "chain",
+            "tbs_hash": tbs("CA 2023", "Root", 7),
+            **microsoft,
+        },
+    }
 
 
 def test_pdb_2(tmp_path):

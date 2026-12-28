@@ -6,6 +6,7 @@ signatures and signature lists. The files are untrusted: what is damaged raises 
 
 import csv
 import struct
+from hashlib import new as new_hash
 from hashlib import sha1, sha256
 from typing import Dict, Iterable, Iterator, List, NamedTuple, Optional, Tuple
 from uuid import UUID
@@ -28,6 +29,22 @@ DIGESTS = {
     bytes.fromhex("608648016503040202"): "sha384",
     bytes.fromhex("608648016503040203"): "sha512",
 }
+# the algorithms of the signature of a certificate, RSA then ECDSA. A code integrity policy names a certificate by the
+# hash of its signed part, with this algorithm
+CERTIFICATE_DIGESTS = {
+    bytes.fromhex("2a864886f70d010104"): "md5",
+    bytes.fromhex("2a864886f70d010105"): "sha1",
+    bytes.fromhex("2a864886f70d01010b"): "sha256",
+    bytes.fromhex("2a864886f70d01010c"): "sha384",
+    bytes.fromhex("2a864886f70d01010d"): "sha512",
+    bytes.fromhex("2a8648ce3d040302"): "sha256",
+    bytes.fromhex("2a8648ce3d040303"): "sha384",
+    bytes.fromhex("2a8648ce3d040304"): "sha512",
+}
+EXTENDED_KEY_USAGE = bytes.fromhex("551d25")
+# attributes of a signature: SpcSpOpusInfo, that has the name of a product or of a company, and another whole signature
+OPUS_INFORMATION = bytes.fromhex("2b06010401823702010c")
+NESTED_SIGNATURE = bytes.fromhex("2b060104018237020401")
 
 
 @frozen
@@ -90,12 +107,49 @@ class Certificate(NamedTuple):
     not_after: str
     # what a signature names it by: its issuer and its serial number
     key: bytes
-    # what the description of the dbx by Microsoft names it by
-    sha1: str
+    # its subject, as `key` of the certificates that it issued starts
+    name: bytes
+    raw: bytes
 
     @property
     def props(self) -> Dict[str, str]:
-        return {name: value for name, value in self._asdict().items() if name not in ("key", "sha1")}
+        return {name: value for name, value in self._asdict().items() if name not in ("key", "name", "raw")}
+
+    @property
+    def sha1(self) -> str:
+        """What the description of the dbx by Microsoft names it by"""
+        return sha1(self.raw).hexdigest()
+
+    @property
+    def tbs_hash(self) -> Optional[str]:
+        """What a code integrity policy names it by"""
+        signed, algorithm, *_ = read_der(self.raw)
+        digest = CERTIFICATE_DIGESTS.get(next((part.content for part in algorithm), b""))
+        return new_hash(digest, signed.raw).hexdigest() if digest else None
+
+    @property
+    def ekus(self) -> List[str]:
+        """What its key can be used for"""
+        fields = next(iter(read_der(self.raw)))
+        extensions = [extension for field in fields if field.tag == 0xA3 for part in field for extension in part]
+        for kind, *_, value in extensions:
+            if kind.content == EXTENDED_KEY_USAGE:
+                return [dotted(usage.content) for usage in read_der(value.content)]
+        return []
+
+
+def dotted(identifier: bytes) -> str:
+    """An object identifier as text: 1.3.6.1.5.5.7.3.3"""
+    numbers, number = [], 0
+    for byte in identifier:
+        number = number << 7 | byte & 0x7F
+        if byte < 0x80:
+            numbers.append(number)
+            number = 0
+    if not numbers:
+        return ""
+    first = min(numbers[0] // 40, 2)
+    return ".".join(str(n) for n in (first, numbers[0] - 40 * first, *numbers[1:]))
 
 
 def read_certificate(data: bytes) -> Certificate:
@@ -113,7 +167,8 @@ def read_certificate(data: bytes) -> Certificate:
         _date(not_before),
         _date(not_after),
         issuer.raw + serial.raw,
-        sha1(certificate.raw).hexdigest(),
+        subject.raw,
+        certificate.raw,
     )
 
 
@@ -124,6 +179,8 @@ class SignedData(NamedTuple):
     signers: List[Certificate]
     # the certificates that come with them, usually the ones that issued them
     others: List[Certificate]
+    # one for each of the signers
+    informations: List[Der]
 
 
 def read_signed_data(data: bytes) -> SignedData:
@@ -132,13 +189,57 @@ def read_signed_data(data: bytes) -> SignedData:
     signed = list(next(iter(content_info[1])))
     kind, content = signed[2]
     certificates = [read_certificate(c.raw) for part in signed[3:] if part.tag == 0xA0 for c in part]
-    keys = {list(signer)[1].content for signer in signed[-1]}
+    informations = list(signed[-1])
+    keys = {list(signer)[1].content for signer in informations}
     return SignedData(
         kind.content,
         next(iter(content)),
         [c for c in certificates if c.key in keys],
         [c for c in certificates if c.key not in keys],
+        informations,
     )
+
+
+class Signer(NamedTuple):
+    # the certificate that signed, then the ones above it that the signature has. Not the ones of the timestamp
+    chain: List[Certificate]
+    # a name given by who made the signature: when Microsoft signs a driver, the company that sent it
+    oem: Optional[str]
+
+
+def _attributes(information: Der, tag: int) -> Iterator[Tuple[bytes, Der]]:
+    """Of a signer. The signed attributes have the tag 0xA0, the others 0xA1"""
+    for part in information:
+        if part.tag == tag:
+            for kind, values in part:
+                for value in values:
+                    yield kind.content, value
+
+
+def _opus_name(value: Der) -> Optional[str]:
+    for part in value:
+        if part.tag == 0xA0:
+            for name in part:
+                return name.content.decode("utf-16-be" if name.tag == 0x80 else "utf-8", errors="replace")
+    return None
+
+
+def read_signers(data: bytes) -> Iterator[Signer]:
+    """Who made an Authenticode signature, and the signatures that are in it"""
+    signed = read_signed_data(data)
+    certificates = signed.signers + signed.others
+    for information in signed.informations:
+        key = list(information)[1].content
+        chain = [certificate for certificate in signed.signers if certificate.key == key]
+        for certificate in chain:
+            # `key` starts with the issuer. The list grows until there is none left
+            chain += [c for c in certificates if c not in chain and certificate.key.startswith(c.name)]
+        names = [_opus_name(value) for kind, value in _attributes(information, 0xA0) if kind == OPUS_INFORMATION]
+        if chain:
+            yield Signer(chain, next(iter(names), None))
+        for kind, value in _attributes(information, 0xA1):
+            if kind == NESTED_SIGNATURE:
+                yield from read_signers(value.raw)
 
 
 class Signature(NamedTuple):

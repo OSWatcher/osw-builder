@@ -18,7 +18,7 @@ from neogit.resource import Edge, Item, Manifest, Prop, Select, Source
 
 from plugins.linux_config import numbered
 from plugins.plugins.elf import PropValue, present, unique
-from plugins.secure_boot import read_signed_data, together
+from plugins.secure_boot import dotted, read_signed_data, together
 
 CODE_INTEGRITY_POLICY = bytes.fromhex("2b0601040182374f01")
 LAST_FORMAT = 11
@@ -81,18 +81,6 @@ class Signer:
         self.uses.setdefault((action, exceptions), []).extend([scenario] if scenario else [])
 
 
-def _oid(value: bytes) -> str:
-    """The dotted form of a DER object identifier, whose tag is not always the right one"""
-    numbers, number = [], 0
-    for byte in value[2:]:
-        number = number << 7 | byte & 0x7F
-        if byte < 0x80:
-            numbers.append(number)
-            number = 0
-    first = min(numbers[0] // 40, 2) if numbers else 0
-    return ".".join(str(n) for n in (first, numbers[0] - 40 * first, *numbers[1:])) if numbers else ""
-
-
 class Policy:
     """A binary policy. Raises ValueError or struct.error if something in it is not known"""
 
@@ -112,7 +100,8 @@ class Policy:
         self.props["version"] = reader.version()
         if reader.number() != HEADER_SIZE:
             raise ValueError("unknown header of code integrity policy")
-        identifiers = [_oid(reader.content()) for _ in range(ekus)]
+        # DER, but the tag is not always the right one
+        identifiers = [dotted(reader.content()[2:]) for _ in range(ekus)]
         for _ in range(rules):
             self._read_rule(reader)
         for _ in range(signers):

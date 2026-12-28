@@ -16,6 +16,7 @@ from neogit.resource import Edge, Item, Manifest, Prop, Ref, Select, Source
 
 from plugins.plugins.bootimage import Image
 from plugins.plugins.elf import PropValue, enum_name, present, text, unique
+from plugins.secure_boot import read_signers
 
 DllFlag = lief.PE.OptionalHeader.DLL_CHARACTERISTICS
 FileFlag = lief.PE.Header.CHARACTERISTICS
@@ -29,6 +30,13 @@ GUARD_XFG = 0x800000
 RUST_SOURCES = (
     re.compile(rb"library[/\\](?:alloc|core|std)[/\\]src[/\\][\w/\\]{1,80}\.rs"),
     re.compile(rb"/rustc/[0-9a-f]{40}[/\\]"),
+)
+VERSION_STRINGS = (
+    ("OriginalFilename", "original_filename"),
+    ("InternalName", "internal_name"),
+    ("FileDescription", "description"),
+    ("ProductName", "product"),
+    ("CompanyName", "company"),
 )
 IN_POLICY = (Ref("CiFileRule", "digest", "In a code integrity policy"),)
 
@@ -140,14 +148,34 @@ def _signer(pe) -> Dict[str, Optional[PropValue]]:
     return {}
 
 
-def _authenticode(data: bytes) -> Dict[str, Optional[PropValue]]:
-    """What a code integrity policy, a catalog or a signature names the file by"""
+def _image(data: bytes) -> Optional[Image]:
     try:
-        image = Image(data)
+        return Image(data)
     except (ValueError, struct.error):
         # lief reads some damaged files
-        return {}
-    return {f"authenticode_{algorithm}": image.digest(algorithm) for algorithm in ("sha1", "sha256")}
+        return None
+
+
+def _signers(image: Optional[Image]) -> Iterator[Item]:
+    """What a code integrity policy can name the signers of a file by, in one node per certificate"""
+    try:
+        for document in image.signatures() if image else ():
+            for signer in read_signers(document):
+                leaf = signer.chain[0]
+                for certificate in signer.chain:
+                    props = {
+                        "subject": certificate.subject,
+                        "issuer": certificate.issuer,
+                        "role": "signer" if certificate is leaf else "chain",
+                        "tbs_hash": certificate.tbs_hash,
+                        "publisher": leaf.subject,
+                        "oem": signer.oem,
+                        "ekus": ", ".join(leaf.ekus),
+                    }
+                    yield Item("PeSigner", certificate.subject, present(props))
+    except (ValueError, LookupError, struct.error, RuntimeError):
+        # a damaged signature: keep what was read. `signed` tells that there is one
+        return
 
 
 def _version_info(pe) -> Dict[str, Optional[PropValue]]:
@@ -163,13 +191,13 @@ def _version_info(pe) -> Dict[str, Optional[PropValue]]:
         info["file_version"] = f"{high >> 16}.{high & 0xFFFF}.{low >> 16}.{low & 0xFFFF}"
     if version.has_string_file_info:
         for language in version.string_file_info.langcode_items:
-            for key, name in (("OriginalFilename", "original_filename"), ("CompanyName", "company")):
+            for key, name in VERSION_STRINGS:
                 value = text(language.items.get(key, "")).strip("\0 ")
                 info[name] = info.get(name) or value
     return info
 
 
-def _props(pe, data: bytes) -> Dict[str, PropValue]:
+def _props(pe, data: bytes, image: Optional[Image]) -> Dict[str, PropValue]:
     header, optional = pe.header, pe.optional_header
     machine = enum_name(header.machine).lower()
     # its class, and so its fields, depend on the version. None without a load configuration
@@ -200,7 +228,9 @@ def _props(pe, data: bytes) -> Dict[str, PropValue]:
         "pdb_name": _pdb_name(pe, data),
         "signed": int(_is_signed(pe, data)),
         **_signer(pe),
-        **_authenticode(data),
+        # what a code integrity policy, a catalog or a signature names the file by
+        "authenticode_sha1": image.digest("sha1") if image else None,
+        "authenticode_sha256": image.digest("sha256") if image else None,
         **_version_info(pe),
     }
     # the flags that only exist for some architectures
@@ -252,7 +282,19 @@ class PeExtractor:
                 "authenticode_sha256": Prop("string", refs=IN_POLICY),
                 "file_version": Prop("string"),
                 "original_filename": Prop("string"),
+                "internal_name": Prop("string"),
+                "description": Prop("string"),
+                "product": Prop("string"),
                 "company": Prop("string"),
+            },
+            "PeSigner": {
+                "subject": Prop("string"),
+                "issuer": Prop("string"),
+                "role": Prop("string"),
+                "tbs_hash": Prop("string", refs=(Ref("CiSigner", "tbs_hash", "In a code integrity policy"),)),
+                "publisher": Prop("string"),
+                "oem": Prop("string"),
+                "ekus": Prop("string"),
             },
             "PeImport": {"dll": Prop("string"), "function": Prop("string"), "delay": Prop("int", "flag")},
             "PeExport": {"function": Prop("string"), "ordinal": Prop("int"), "forwarder": Prop("string")},
@@ -265,6 +307,7 @@ class PeExtractor:
         },
         edges=(
             Edge("Blob", "HAS_PE", "Pe", display="tree", title="PE"),
+            Edge("Pe", "HAS_SIGNER", "PeSigner"),
             Edge("Pe", "HAS_IMPORT", "PeImport"),
             Edge("Pe", "HAS_EXPORT", "PeExport"),
             Edge("Pe", "HAS_SECTION", "PeSection"),
@@ -281,10 +324,12 @@ class PeExtractor:
         # without code, it only has resources (.mui) or forwarded exports
         if pe is None or not any(s.characteristics & (CNT_CODE | MEM_EXECUTE) for s in pe.sections):
             return
+        image = _image(data)
         children = [
+            *unique(_signers(image)),
             *unique(_imports(pe)),
             *unique(_exports(pe, data)),
             *unique(_sections(pe)),
             *unique(_rich_entries(pe)),
         ]
-        yield Item("Pe", "pe", _props(pe, data), children=children)
+        yield Item("Pe", "pe", _props(pe, data, image), children=children)

@@ -43,19 +43,49 @@ def name(common_name):
     )
 
 
-def certificate(subject, issuer, serial=1):
+SHA256_WITH_RSA = "2a864886f70d01010b"
+
+
+def tbs_certificate(subject, issuer, serial=1, algorithm=SHA256_WITH_RSA, ekus=()):
+    """The signed part, with a key that is only a number"""
     validity = seq(der(0x17, b"200131000000Z"), der(0x18, b"20510102000000Z"))
-    fields = [der(2, bytes([serial])), seq(), name(issuer), validity, name(subject), seq()]
-    return seq(seq(der(0xA0, der(2, b"\2")), *fields), seq(), der(3, bytes(9)))
+    key = seq(der(2, b"\0\xc1" + b"\x55" * 126 + b"\x01"), der(2, b"\1\0\1"))
+    public_key = seq(seq(oid("2a864886f70d010101"), der(5)), der(3, b"\0" + key))
+    fields = [der(2, bytes([serial])), seq(oid(algorithm), der(5)), name(issuer), validity, name(subject), public_key]
+    if ekus:
+        # a critical extension, and the one of the usages
+        others = seq(oid("551d0f"), der(1, b"\xff"), der(4, der(3, b"\7\x80")))
+        fields.append(der(0xA3, seq(others, seq(oid("551d25"), der(4, seq(*(oid(usage) for usage in ekus)))))))
+    return seq(der(0xA0, der(2, b"\2")), *fields)
 
 
-def signature(digest, subject, issuer, algorithm="608648016503040201", serial=1):
-    """PKCS #7, without the encrypted digest: nobody checks it here"""
-    indirect_data = seq(seq(), seq(seq(oid(algorithm)), der(4, digest)))
+def certificate(subject, issuer, serial=1, algorithm=SHA256_WITH_RSA, ekus=()):
+    signed = tbs_certificate(subject, issuer, serial, algorithm, ekus)
+    return seq(signed, seq(oid(algorithm), der(5)), der(3, bytes(129)))
+
+
+def signature(
+    digest, subject, issuer, algorithm="608648016503040201", serial=1, ekus=(), others=(), oem="", nested=b""
+):
+    """PKCS #7, whose encrypted digest is false: nobody checks it here"""
+    data_type = seq(oid("2b06010401823702010f"), seq(der(3, b"\0"), der(0xA0, der(0xA2, der(0x80, b"")))))
+    digest_algorithm = seq(oid(algorithm), der(5))
+    indirect_data = seq(data_type, seq(digest_algorithm, der(4, digest)))
     content = seq(oid("2b060104018237020104"), der(0xA0, indirect_data))
-    certificates = der(0xA0, certificate(issuer, "Root", 7), certificate(subject, issuer, serial))
-    signers = der(0x31, seq(der(2, b"\1"), seq(name(issuer), der(2, bytes([serial])))))
-    signed_data = seq(der(2, b"\1"), der(0x31), content, certificates, signers)
+    certificates = der(0xA0, certificate(issuer, "Root", 7), certificate(subject, issuer, serial, ekus=ekus), *others)
+    signed_attributes = [
+        seq(oid("2a864886f70d010903"), der(0x31, oid("2b060104018237020104"))),
+        seq(oid("2a864886f70d010904"), der(0x31, der(4, bytes(len(digest))))),
+    ]
+    if oem:
+        opus = seq(der(0xA0, der(0x80, oem.encode("utf-16-be"))))
+        signed_attributes.append(seq(oid("2b06010401823702010c"), der(0x31, opus)))
+    information = [der(2, b"\1"), seq(name(issuer), der(2, bytes([serial]))), digest_algorithm]
+    information += [der(0xA0, *signed_attributes), seq(oid("2a864886f70d010101"), der(5)), der(4, bytes(128))]
+    if nested:
+        information.append(der(0xA1, seq(oid("2b060104018237020401"), der(0x31, nested))))
+    signers = der(0x31, seq(*information))
+    signed_data = seq(der(2, b"\1"), der(0x31, digest_algorithm), content, certificates, signers)
     return seq(oid("2a864886f70d010702"), der(0xA0, signed_data))
 
 

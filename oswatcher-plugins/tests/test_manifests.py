@@ -89,7 +89,12 @@ PE = """
       "issuer": {"type": "string"}, "authenticode_sha1": {"type": "string", "refs": [{"kind": "CiFileRule",
       "prop": "digest", "title": "In a code integrity policy"}]}, "authenticode_sha256": {"type": "string",
       "refs": [{"kind": "CiFileRule", "prop": "digest", "title": "In a code integrity policy"}]}, "file_version":
-      {"type": "string"}, "original_filename": {"type": "string"}, "company": {"type": "string"}}},
+      {"type": "string"}, "original_filename": {"type": "string"}, "internal_name": {"type": "string"},
+      "description": {"type": "string"}, "product": {"type": "string"}, "company": {"type": "string"}}},
+    "PeSigner": {"props": {"subject": {"type": "string"}, "issuer": {"type": "string"}, "role": {"type":
+      "string"}, "tbs_hash": {"type": "string", "refs": [{"kind": "CiSigner", "prop": "tbs_hash", "title":
+      "In a code integrity policy"}]}, "publisher": {"type": "string"}, "oem": {"type": "string"}, "ekus":
+      {"type": "string"}}},
     "PeImport": {"props": {"dll": {"type": "string"}, "function": {"type": "string"}, "delay": {"type": "int",
       "format": "flag"}}},
     "PeExport": {"props": {"function": {"type": "string"}, "ordinal": {"type": "int"}, "forwarder": {"type":
@@ -100,6 +105,7 @@ PE = """
   },
   "edges": [
     {"from": "Blob", "rel": "HAS_PE", "to": "Pe", "display": "tree", "title": "PE"},
+    {"from": "Pe", "rel": "HAS_SIGNER", "to": "PeSigner"},
     {"from": "Pe", "rel": "HAS_IMPORT", "to": "PeImport"},
     {"from": "Pe", "rel": "HAS_EXPORT", "to": "PeExport"},
     {"from": "Pe", "rel": "HAS_SECTION", "to": "PeSection"},
