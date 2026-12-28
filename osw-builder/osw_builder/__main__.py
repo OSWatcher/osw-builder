@@ -7,6 +7,7 @@ Usage:
     builder.py capture_media [<branch>] [options]
     builder.py capture_revocations [options]
     builder.py capture_series [<image>] [options]
+    builder.py capture_updates [<line>] [options]
     builder.py (-h | --help)
 
 Arguments:
@@ -14,6 +15,7 @@ Arguments:
     <package>                           Debian binary package: commits each of its versions
     <branch>                            Installation media to capture the EFI files of (all of them if not given)
     <image>                             Cloud image to capture the dated builds of (all of them if not given)
+    <line>                              Windows line to capture the updates of, such as 17763 (all of them if not given)
 
 Options:
     -h --help                           Display this message
@@ -28,8 +30,13 @@ Options:
     --branch=<BRANCH_NAME>              Neogit branch to commit to
     --arch=<ARCH>                       History: Debian architecture of the package (amd64 if not given)
     --ubuntu                            History: the package is one of Ubuntu
-    --since=<DATE>                      History: only the versions published since that day (YYYY-MM-DD)
-    --min-free=<GB>                     Series: stop when the disk has less free space [Default: 150]
+    --since=<DATE>                      History, updates: only the versions published since that day (YYYY-MM-DD)
+    --min-free=<GB>                     Series, updates: stop when the disk has less free space [Default: 150]
+    --files=<SUBSET>                    Updates: boot, core or all [Default: all]
+    --step=<STEP>                       Updates: the first one of each quarter, or of each month [Default: quarter]
+    --source=<SOURCE>                   Updates: any (the symbol server, then the packages) or packages [Default: any]
+    --bases=<DIR>                       Updates: first versions of the files that the symbol server does not have
+    --dry-run                           Updates: only print the plan
     --var <packer_args>...              Extra packer arguments
 """
 
@@ -54,6 +61,7 @@ from osw_builder.capture import (
     capture_neogit,
     capture_revocations,
     capture_series,
+    capture_updates,
     create_branch,
     disk,
     open_image,
@@ -372,10 +380,11 @@ def main(args):
         capture_os(args["<os_name>"], args)
         return
 
+    since = args["--since"]
+    if since:
+        since = datetime.strptime(since, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+
     if args["capture_history"]:
-        since = args["--since"]
-        if since:
-            since = datetime.strptime(since, "%Y-%m-%d").replace(tzinfo=timezone.utc)
         capture_history(args["<package>"], args["--arch"], args["--branch"], since, args["--ubuntu"])
         return
 
@@ -389,6 +398,19 @@ def main(args):
 
     if args["capture_series"]:
         capture_series(args["<image>"], int(args["--min-free"]))
+        return
+
+    if args["capture_updates"]:
+        capture_updates(
+            args["<line>"],
+            subset=args["--files"],
+            step=args["--step"],
+            since=since,
+            source=args["--source"],
+            bases=args["--bases"],
+            min_free=int(args["--min-free"]),
+            dry_run=args["--dry-run"],
+        )
         return
 
 

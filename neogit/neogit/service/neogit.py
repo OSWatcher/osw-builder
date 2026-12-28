@@ -7,7 +7,7 @@ import os
 from datetime import datetime
 from functools import wraps
 from pathlib import Path
-from typing import Dict, Iterable, Iterator, List, Optional, Sequence
+from typing import Dict, Iterable, Iterator, List, Mapping, Optional, Sequence
 
 from neo4j import GraphDatabase, Transaction
 from neomodel import db
@@ -21,8 +21,14 @@ from neogit.merkle import NeoMerkleTreeBuilder
 from neogit.model import FSDiffObject, FSSearchResult, FSSearchType
 from neogit.model.neo import Branch as NeoBranch
 from neogit.model.neo import Commit as NeoCommit
-from neogit.object_storage import ContainerAlreadyExists, LibcloudObjectStorage, TSObjectStorage
+from neogit.object_storage import (
+    ContainerAlreadyExists,
+    LibcloudObjectStorage,
+    ObjectDoesNotExistError,
+    TSObjectStorage,
+)
 from neogit.resource import (
+    ABSENT,
     FILESYSTEM,
     AnyExtractor,
     Checked,
@@ -107,6 +113,7 @@ class Neogit:
         unique: bool = False,
         before: Optional[str] = None,
         date: Optional[datetime] = None,
+        hashes: Optional[Mapping[str, str]] = None,
     ) -> str:
         """Compute the Merkle TreeNode for the root directory and insert a new commit in the database.
 
@@ -118,6 +125,9 @@ class Neogit:
             unique: If True, don't create duplicate commits with same name on branch
             before: Insert commit before this commit name (for history rewriting)
             date: Optional commit date. If None, uses datetime.now()
+            hashes: SHA-1 of the files whose bytes are not in root, by path below it. There must be a placeholder at
+                each path. If the object storage does not have the bytes either, extractors record the file as
+                unavailable
 
         Returns:
             Commit hash of the created commit
@@ -125,6 +135,10 @@ class Neogit:
         branch_name = branch_name or settings.branch
         if not root.exists():
             raise ValueError(f"Root directory {root} does not exist")
+        known = {root / path: sha1 for path, sha1 in (hashes or {}).items()}
+        for placeholder in known:
+            if not placeholder.is_file():
+                raise ValueError(f"No placeholder at {placeholder}")
         with db.write_transaction as transaction_proxy:
             try:
                 branch = NeoBranch.nodes.get(name=branch_name)
@@ -155,8 +169,25 @@ class Neogit:
                 if self._gui_enabled
                 else DEFAULT_ADAPTER
             )
-            with console, NeoMerkleTreeBuilder(self._object_driver_ts, root_node, trans, console=console) as builder:
+            with (
+                console,
+                NeoMerkleTreeBuilder(
+                    self._object_driver_ts, root_node, trans, console=console, hashes=known
+                ) as builder,
+            ):
                 root_tree = builder.run()
+            absent = [sha1 for sha1 in set(known.values()) if not self.has_object(sha1)]
+            # the bytes of a file that another commit only knew by its hash
+            trans.run(
+                f"""
+                MATCH (:Tree {{hash: $tree}})-[:HAS_CHILD_TREE|HAS_CHILD_BLOB*]->(b:Blob)
+                WHERE b.{ABSENT} IS NOT NULL AND NOT b.hash IN $absent
+                REMOVE b.{ABSENT}
+                """,
+                tree=root_tree.hash,
+                absent=absent,
+            )
+            trans.run(f"UNWIND $absent AS hash MATCH (b:Blob {{hash: hash}}) SET b.{ABSENT} = 1", absent=absent)
             # what cannot be read is skipped: if the source is gone, that is everything after some point
             os.listdir(root)
 
@@ -265,6 +296,14 @@ class Neogit:
         # the stored manifests have no hashers: the ones of the installed packages replace them
         known = [*stored_manifests(self._graph_driver), FILESYSTEM, *installed_manifests()]
         return fsck(self._graph_driver, {m.name: m for m in known}.values(), kind, limit)
+
+    def has_object(self, obj_sha1: str) -> bool:
+        """Are the bytes of this file in the object storage?"""
+        try:
+            self.get_object_size(obj_sha1)
+        except ObjectDoesNotExistError:
+            return False
+        return True
 
     def get_object_size(self, obj_sha1: str) -> int:
         container_name = settings.object.container_name

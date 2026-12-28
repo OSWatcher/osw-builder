@@ -7,7 +7,7 @@ An Extractor turns a file into Items, and describes them in its Manifest. A Tree
 commit that it selects. Everything else is generic.
 """
 
-from .filesystem import FILESYSTEM
+from .filesystem import ABSENT, FILESYSTEM
 from .fsck import Checked, fsck, installed_manifests
 from .model import (
     AnyExtractor,

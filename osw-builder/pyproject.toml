@@ -9,6 +9,7 @@ include = [
     "osw_builder/boot_media.yaml",
     "osw_builder/default_settings.yaml",
     "osw_builder/image_series.yaml",
+    "osw_builder/windows_updates.yaml",
 ]
 
 [tool.poetry.dependencies]

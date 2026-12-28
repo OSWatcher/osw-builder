@@ -4,6 +4,7 @@ from .debian import capture_history
 from .revocations import capture_revocations
 from .series import capture_series
 from .source import disk, open_image
+from .windows_updates import capture_updates
 
 __all__ = [
     "capture_history",
@@ -11,6 +12,7 @@ __all__ = [
     "capture_neogit",
     "capture_revocations",
     "capture_series",
+    "capture_updates",
     "create_branch",
     "disk",
     "open_image",

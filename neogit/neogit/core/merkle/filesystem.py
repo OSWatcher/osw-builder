@@ -7,8 +7,10 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+from pathlib import Path
+from typing import Mapping
 
-from attrs import define
+from attrs import define, field
 
 from ..model import FSDirectoryNode, FSFileNode, MerkleLabel, MerkleNode
 from ..visitor import VisitedNode
@@ -35,7 +37,12 @@ def _safe_is_dir_key(node):
 class FSMerkleVisitor(MerkleVisitor):
     """Visitor to compute MerkleNode hash from FSNode"""
 
+    # files whose hash is known and whose bytes are not: what is on the disk is a placeholder
+    hashes: Mapping[Path, str] = field(kw_only=True, factory=dict)
+
     def visit_FSFileNode(self, node: FSFileNode, hash_obj: hashlib._Hash, *args, **kwargs) -> VisitedNode:
+        if known := self.hashes.get(node.path):
+            return VisitedNode(node=node, return_value=MerkleNode(hash=known, label=MerkleLabel.Blob))
         try:
             if node.path.is_symlink():
                 # symlink, hash link target

@@ -9,12 +9,12 @@ import tarfile
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
-from typing import BinaryIO, ContextManager, Dict, Iterable, Iterator, List, Union
+from typing import BinaryIO, ContextManager, Dict, Iterable, Iterator, List, Mapping, Union
 from urllib.parse import urlparse
 from urllib.request import urlopen
 
 from appdirs import user_cache_dir
-from attrs import frozen
+from attrs import field, frozen
 from neogit.resource import Item
 
 from ..settings import ImageSource, get_local_source
@@ -27,6 +27,8 @@ class System:
     root: Path
     # may be a generator, that reads the root: consume it while the source is open
     privileged: Iterable[Item]
+    # SHA-1 of the files that are empty in root because their bytes are not known, by path below it
+    hashes: Mapping[str, str] = field(factory=dict)
 
 
 Source = ContextManager[System]

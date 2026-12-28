@@ -1,0 +1,76 @@
+# Files of the cumulative updates of Windows (x86-64) that are captured, one commit per update:
+# osw-builder capture_updates [<line>]
+#
+# index: which file each update has, by file name. Read at run time (https://github.com/m417z/winbindex, GPL-3.0).
+index: "https://winbindex.m417z.com/data/by_filename_compressed/{}.json.gz"
+symbols: "https://msdl.microsoft.com/download/symbols/"
+catalogue: "https://www.catalog.update.microsoft.com/"
+
+# A line is a branch, windows-updates/<build>. versions: its names in the index, from the first one. They share their
+# updates. Its first quarter is the one of `since`.
+since: 2018-01-01
+# The packages of the updates before that day are not downloaded. The driver blocklist of October 2022 is the first one that
+# only they have, and the revocations of boot managers started in 2023
+packages_since: 2022-10-01
+lines:
+  # and Windows Server 2016
+  "14393": {name: Windows 10 1607, versions: ["1607"]}
+  # and Windows Server 2019
+  "17763": {name: Windows 10 1809, versions: ["1809"]}
+  "19041": {name: Windows 10 2004 to 22H2, versions: ["2004", "20H2", "21H1", "21H2", "22H2"]}
+  "22621": {name: Windows 11 22H2 and 23H2, versions: ["11-22H2", "11-23H2"]}
+  # and Windows Server 2025
+  "26100": {name: Windows 11 24H2 and 25H2, versions: ["11-24H2", "11-25H2"]}
+  # the index does not have its first version: a file is unknown until an update has it
+  "28000": {name: Windows 11 26H1, versions: ["11-26H1"]}
+
+# The update where the content of this file is new in a line is always captured
+always: Windows/System32/CodeIntegrity/driversipolicy.p7b
+
+# Paths, as Windows installs them. `core` has the ones of `boot`, and `all` everything
+files:
+  boot:
+    - Windows/Boot/EFI/bootmgfw.efi
+    - Windows/Boot/EFI/bootmgr.efi
+    - Windows/Boot/EFI/memtest.efi
+    # signed under the certificate of 2023
+    - Windows/Boot/EFI_EX/bootmgfw_EX.efi
+    - Windows/Boot/EFI_EX/bootmgr_EX.efi
+    - Windows/System32/winload.efi
+    - Windows/System32/winload.exe
+    - Windows/System32/winresume.efi
+    - Windows/System32/CodeIntegrity/driversipolicy.p7b
+  core:
+    - Windows/System32/ci.dll
+    - Windows/System32/ntoskrnl.exe
+    - Windows/System32/securekernel.exe
+    - Windows/System32/skci.dll
+  all:
+    - Windows/System32/crypt32.dll
+    - Windows/System32/kerberos.dll
+    - Windows/System32/kernel32.dll
+    - Windows/System32/KernelBase.dll
+    - Windows/System32/lsasrv.dll
+    - Windows/System32/lsass.exe
+    - Windows/System32/ntdll.dll
+    - Windows/System32/rpcrt4.dll
+    - Windows/System32/schannel.dll
+    - Windows/System32/services.exe
+    - Windows/System32/tcblaunch.exe
+    - Windows/System32/win32k.sys
+    - Windows/System32/win32kbase.sys
+    - Windows/System32/win32kfull.sys
+    - Windows/System32/winlogon.exe
+    - Windows/System32/wintrust.dll
+    - Windows/System32/drivers/afd.sys
+    - Windows/System32/drivers/appid.sys
+    - Windows/System32/drivers/applockerfltr.sys
+    - Windows/System32/drivers/clfs.sys
+    - Windows/System32/drivers/cng.sys
+    - Windows/System32/drivers/fltMgr.sys
+    - Windows/System32/drivers/http.sys
+    - Windows/System32/drivers/ksecdd.sys
+    - Windows/System32/drivers/ndis.sys
+    - Windows/System32/drivers/ntfs.sys
+    - Windows/System32/drivers/srv2.sys
+    - Windows/System32/drivers/tcpip.sys

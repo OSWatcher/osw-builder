@@ -1,7 +1,7 @@
 # CLI reference
 
-osw-builder exposes five commands through the `osw-builder` entry point: `capture_os`, `capture_series`, `capture_history`, `capture_media` and
-`capture_revocations`.
+osw-builder exposes six commands through the `osw-builder` entry point: `capture_os`, `capture_series`, `capture_history`, `capture_media`,
+`capture_revocations` and `capture_updates`.
 
 ## `capture_os`
 
@@ -173,3 +173,53 @@ osw-builder capture_revocations [-d]
 | `revocations/shim-sbat` | SBAT levels that [shim](https://github.com/rhboot/shim) delivered | In the level |
 
 Run it again to follow the lists, then `runner extract <commit> revocation` on the new commits.
+
+## `capture_updates`
+
+Capture a short list of Windows files (boot managers, kernel, driver blocklist, main drivers and libraries) as each cumulative update leaves them.
+
+```
+osw-builder capture_updates [<line>] [--files=<SUBSET>] [--step=<STEP>] [--since=<DATE>] [--source=<SOURCE>] [--bases=<DIR>]
+                            [--min-free=<GB>] [--dry-run] [-d]
+```
+
+`<line>`
+: Build of one of the lines of `osw_builder/windows_updates.yaml`, such as `17763` (Windows 10 1809 and Server 2019). Default: all of them.
+
+`--files=<SUBSET>`
+: `boot` (9 files), `core` (13) or `all` (41). Default: `all`. The other ones have their own branches.
+
+`--step=<STEP>`
+: The first update of each `quarter`, or of each `month`. Default: `quarter`. The updates where a line gets a new driver blocklist are always added.
+
+`--since=<DATE>`
+: Only the updates released since that day (`YYYY-MM-DD`). Default: 2018.
+
+`--source=<SOURCE>`
+: `any`: the symbol server of Microsoft, then the packages of the Update Catalog for what it does not have. `packages`: the packages only. Default: `any`.
+
+`--bases=<DIR>`
+: First versions of the files, in any directories below this one, with their Windows names. The packages have patches from the first version
+of a line; without `--bases`, only the ones that the symbol server has can be used, and it never has the boot managers and the blocklist.
+**Give them on the first run**: an update that was captured without a file is not captured again.
+
+`--min-free=<GB>`
+: Stop before a download when the disk of `~/.cache` has less free space. Default: 150.
+
+`--dry-run`
+: Print the commits, the files, their source and what there is to download. It needs no database, and asks the servers about each file, twice per
+second.
+
+Each line has its own branch, `windows-updates/<build>` (`windows-updates/<build>:boot` for a subset). A commit is named after the update
+(`KB5082123`) and dated by its release. **It is not a whole system**: it has every file of the list, in its last version if the update does not
+have it, at the path where Windows installs it. Do not count shares on these branches.
+
+[Winbindex](https://github.com/m417z/winbindex) tells which file each update has. Every download is checked with its SHA-256. A file whose bytes
+cannot be had is committed by its SHA-1, and the extractors record it as unavailable; the description of the commit lists these files. If the
+SHA-1 is not known either, the file is left out, and the description says so: it was not removed from Windows.
+
+The updates are captured from the newest to the oldest, and a package is deleted once it is read. A run only captures what the branches do not
+have: run it again to resume.
+
+It needs three programs on `PATH`: `cabextract`, `wimlib-imagex` (package `wimtools`) and [`msdelta`](https://github.com/jlevere/msdelta)
+(`cargo install --locked --git https://github.com/jlevere/msdelta msdelta`).

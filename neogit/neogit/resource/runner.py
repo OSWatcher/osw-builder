@@ -15,7 +15,9 @@ from attrs import define, field, frozen
 from neo4j import Driver
 from neo4j.exceptions import DriverError, Neo4jError
 
-from .filesystem import BLOB, TREE, iter_blobs
+from neogit.object_storage import ObjectDoesNotExistError
+
+from .filesystem import ABSENT, BLOB, TREE, iter_blobs
 from .model import AnyExtractor, Item, Manifest, TreeExtractor, Unavailable
 from .store import persist, record_complete, record_unavailable, recorded_version, register
 
@@ -31,12 +33,19 @@ class BlobSource:
     hash: str
     path: PurePosixPath
     download: Download
+    # committed by its hash
+    absent: bool = False
 
     @contextmanager
     def local_path(self) -> Iterator[Path]:
         with NamedTemporaryFile(prefix="neogit-") as tmp_file:
-            for chunk in self.download(self.hash):
-                tmp_file.write(chunk)
+            try:
+                for chunk in self.download(self.hash):
+                    tmp_file.write(chunk)
+            except ObjectDoesNotExistError as e:
+                if not self.absent:
+                    raise
+                raise Unavailable("only its hash is known") from e
             tmp_file.flush()
             yield Path(tmp_file.name)
 
@@ -60,8 +69,8 @@ class Report:
         return not self.failed and not self.untyped
 
 
-# hash and run record of the selected blobs, by path
-Selected = Dict[PurePosixPath, Tuple[str, Optional[int]]]
+# hash, run record and absence of the selected blobs, by path
+Selected = Dict[PurePosixPath, Tuple[str, Optional[int], bool]]
 
 
 def _by_mime_type(extractor: AnyExtractor) -> bool:
@@ -84,16 +93,18 @@ def _select(driver: Driver, tree_hash: str, extractors: Sequence[AnyExtractor]) 
     Either all the extractors select by MIME type, or none.
     """
     selected: List[Selected] = [{} for _ in extractors]
-    props = [e.manifest.run_record for e in extractors]
+    props = [*(e.manifest.run_record for e in extractors), ABSENT]
     with_mime_types = _by_mime_type(extractors[0])
     untyped = 0
     with driver.session() as session:
-        for names, blob_hash, mime_types, records in iter_blobs(session, tree_hash, props, with_mime_types):
+        for names, blob_hash, mime_types, (*records, mark) in iter_blobs(session, tree_hash, props, with_mime_types):
             path = PurePosixPath("/", *names)
-            untyped += with_mime_types and not mime_types
+            absent = mark is not None
+            # nothing will ever tell the type of an absent file
+            untyped += with_mime_types and not mime_types and not absent
             for extractor, record, blobs in zip(extractors, records, selected):
                 if extractor.select.matches(path, mime_types):
-                    blobs[path] = (blob_hash, record)
+                    blobs[path] = (blob_hash, record, absent)
     return selected, untyped
 
 
@@ -163,7 +174,9 @@ def extract_tree(
             manifest = extractor.manifest
             reports[manifest.name].untyped += untyped
             # the order of the walk is not stable, what an extractor gets must be
-            sources = [BlobSource(blob_hash, path, download) for path, (blob_hash, _) in sorted(blobs.items())]
+            sources = [
+                BlobSource(blob_hash, path, download, absent) for path, (blob_hash, _, absent) in sorted(blobs.items())
+            ]
             if isinstance(extractor, TreeExtractor):
                 run(manifest, TREE, tree_hash, PurePosixPath("/"), partial(extractor.extract_tree, sources))
                 continue

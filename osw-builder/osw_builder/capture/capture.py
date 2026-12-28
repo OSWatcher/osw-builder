@@ -69,7 +69,14 @@ def capture_neogit(
         neo = get_neogit(debug)
         logging.info("Running Neogit capture on %s", name)
         commit = neo.commit(
-            name, system.root, branch_name=branch_name, unique=unique, desc=desc, before=before, date=date
+            name,
+            system.root,
+            branch_name=branch_name,
+            unique=unique,
+            desc=desc,
+            before=before,
+            date=date,
+            hashes=system.hashes,
         )
         # shortcut: a commit found by its name (unique) is assumed to come from the same source, compare the trees if a
         # name is ever built twice
