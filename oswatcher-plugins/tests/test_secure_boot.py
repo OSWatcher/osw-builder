@@ -57,8 +57,8 @@ def signature(digest, subject, issuer, algorithm="608648016503040201", serial=1)
     return seq(oid("2a864886f70d010702"), der(0xA0, signed_data))
 
 
-def pe(sections, subsystem=10, long_names=True):
-    """A PE32+ file without a signature. The long names of the sections are in a table, or cut"""
+def pe(sections, subsystem=10, long_names=True, gap=b""):
+    """A PE32+ file without a signature. The long names of the sections are in a table, or cut. The gap follows each"""
     names = bytearray(4)
     headers, contents = b"", b""
     start = 0x400
@@ -69,10 +69,11 @@ def pe(sections, subsystem=10, long_names=True):
             names += section + b"\0"
         raw = content.ljust(-(-len(content) // 512) * 512, b"\0")
         headers += struct.pack("<8s4I16x", field[:8], len(content), 0x1000, len(raw), start + len(contents))
-        contents += raw
+        contents += raw + gap
     symbols = start + len(contents)
     optional = bytearray(240)
     struct.pack_into("<H", optional, 0, 0x20B)
+    struct.pack_into("<I", optional, 60, 0x400)
     struct.pack_into("<I", optional, 64, 0xDEAD)
     struct.pack_into("<H", optional, 68, subsystem)
     struct.pack_into("<I", optional, 108, 16)
@@ -205,6 +206,19 @@ def test_two_signatures_of_different_digests(extract):
     assert item.props["issuer"] == "CA 2011 + CA 2023"
     assert item.props["signature_matches"] == 1
     assert item.props["sbat"] == 0
+
+
+def test_what_is_between_the_sections_is_not_hashed(extract):
+    image = pe({b".text": b"code", b".data": b"data"}, gap=b"gap".ljust(16, b"-"))
+    first, second, rest = image[0x400:0x600], image[0x610:0x810], image[0x820:]
+    assert (first[:4], second[:4]) == (b"code", b"data")
+    # everything but the first gap, that shifts the end: the last bytes that were hashed are hashed again
+    checksum, table = 0x80 + 24 + 64, 0x80 + 24 + 112 + 32
+    headers = image[:checksum] + image[checksum + 4 : table] + image[table + 8 : 0x400]
+    digest = hashlib.sha256(headers + first + second + image[0x800:]).digest()
+    assert image[0x800:].endswith(rest)
+    (item,) = extract(sign(image, signature(digest, "Publisher", "CA")))
+    assert item.props["signature_matches"] == 1
 
 
 def test_signature_of_another_image(extract):

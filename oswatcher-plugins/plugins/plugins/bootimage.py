@@ -59,12 +59,15 @@ class Image:
         optional = header + 24
         (magic,) = struct.unpack_from("<H", data, optional)
         (self.subsystem,) = struct.unpack_from("<H", data, optional + 68)
+        (self._headers_size,) = struct.unpack_from("<I", data, optional + 60)
         self._checksum = optional + 64
         directories = optional + (112 if magic == 0x20B else 96)
         (count,) = struct.unpack_from("<I", data, directories - 4)
         self._certificates = directories + 4 * 8
         # the only directory with a file offset
         self.table = struct.unpack_from("<II", data, self._certificates) if count > 4 else (0, 0)
+        # offset and size of what the sections have in the file
+        self._extents: List[Tuple[int, int]] = []
         # the long names follow the symbols, 18 bytes each
         names = symbols + symbol_count * 18
         self.sections = [
@@ -73,6 +76,8 @@ class Image:
 
     def _section(self, offset: int, names: int) -> Tuple[bytes, bytes]:
         name, size, _, raw_size, start = struct.unpack_from("<8sIIII", self.data, offset)
+        if raw_size:
+            self._extents.append((start, raw_size))
         name = name.rstrip(b"\0")
         if name[:1] == b"/" and name[1:].isdigit() and names:
             long_name = names + int(name[1:])
@@ -85,17 +90,21 @@ class Image:
         return next((content for found, content in self.sections if found in (name, name[:8])), b"")
 
     def digest(self, algorithm: str) -> str:
-        """The Authenticode hash: of all the file, without what signing it changes"""
-        # shortcut: firmware hashes section by section, so without what is between two of them: do the same if
-        # signature_matches is ever 0 on a file that boots
-        offset, size = self.table
+        """The Authenticode hash, computed like the firmware: HashPeImage() of EDK II
+
+        It is the hash of the file without what signing it changes, unless something is between two sections. Then what
+        signs, the firmware and shim leave out these bytes, and hash as many at the end twice.
+        """
         digest = hashlib.new(algorithm)
         view = memoryview(self.data)
         digest.update(view[: self._checksum])
         digest.update(view[self._checksum + 4 : self._certificates])
-        digest.update(view[self._certificates + 8 : offset or None])
-        if offset:
-            digest.update(view[offset + size :])
+        digest.update(view[self._certificates + 8 : self._headers_size])
+        hashed = self._headers_size
+        for start, size in sorted(self._extents):
+            digest.update(view[start : start + size])
+            hashed += size
+        digest.update(view[hashed : len(view) - self.table[1]])
         return digest.hexdigest()
 
     def signatures(self) -> Iterator[bytes]:
