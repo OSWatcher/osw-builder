@@ -2,15 +2,16 @@
 
 import struct
 from pathlib import PurePosixPath
-from uuid import uuid4
+from uuid import UUID
 
 import pytest
+from neogit.resource import Unavailable
 
 from plugins.plugins.cipolicy import CiPolicyExtractor
 from tests.golden import FileSource, extract_lines
 from tests.test_secure_boot import certificate, der, name, oid, seq
 
-TYPE, PLATFORM, POLICY, BASE = (uuid4() for _ in range(4))
+TYPE, PLATFORM, POLICY, BASE = (UUID(int=number) for number in range(1, 5))
 DENY, ALLOW, ATTRIBUTE = range(3)
 KERNEL, USER = 131, 12
 HIGHEST = "65535.65535.65535.65535"
@@ -80,7 +81,10 @@ def policy(
         low = HIGHEST if r["digest"] else r["low"]
         data += numbers(r["action"]) + text(r["file_name"]) + version(low) + content(r["digest"])
     data += b"".join(body for body, _ in signers) + counted(*update_signers) + counted(*ci_signers)
-    data += b"".join(scenarios) + numbers(0) + (settings or numbers(0))
+    data += b"".join(scenarios) + numbers(0)
+    if last == 2:
+        return data
+    data += settings or numbers(0)
     sections = {
         3: b"".join(
             version(r["high"]) + numbers(len(r.get("apps", ()))) + b"".join(text(app) for app in r.get("apps", ()))
@@ -103,9 +107,9 @@ def policy(
     return data + numbers(last + 1)
 
 
-def envelope(data, kind="2b0601040182374f01"):
+def envelope(data, kind="2b0601040182374f01", signer="Signer"):
     """PKCS #7, without the encrypted digest"""
-    certificates = der(0xA0, certificate("Policy CA", "Root", 7), certificate("Signer", "Policy CA"))
+    certificates = der(0xA0, certificate("Policy CA", "Root", 7), certificate(signer, "Policy CA"))
     signers = der(0x31, seq(der(2, b"\1"), seq(name("Policy CA"), der(2, b"\1"))))
     signed = seq(der(2, b"\1"), der(0x31), seq(oid(kind), der(0xA0, der(4, data))), certificates, signers)
     return seq(oid("2a864886f70d010702"), der(0xA0, signed))
@@ -252,7 +256,7 @@ def test_signers(extract):
     assert files[f"{tbs} Toys"]["driver.sys"]["max_version"] == "5.0.0.0"
 
 
-@pytest.mark.parametrize("last", range(1, 12))
+@pytest.mark.parametrize("last", range(2, 12))
 def test_formats(extract, last):
     rules = (rule(DENY, "bad.sys", high="1.0.0.0", internal_name="BAD", package="Bad_1", path="C:\\bad"),)
     data = policy(rules, (signer(),), (scenario(KERNEL, group(rules=(0,))), scenario(USER)), last)
@@ -283,6 +287,23 @@ def test_signed_policy(extract):
     assert bare.props == {key: value for key, value in item.props.items() if key not in ("signer", "issuer")}
 
 
+def test_policy_signed_twice(extract):
+    (item,) = extract(envelope(envelope(policy(), signer="First"), signer="Second"))
+    assert item.props["signer"] == "Second + First"
+
+
+def test_signed_list_of_revoked_files(extract):
+    (item,) = extract(envelope(policy(last=3), kind="2b0601040182375d01"), "/Boot/updaterevokesipolicy.p7b")
+    assert (item.props["format"], item.props["signer"]) == (3, "Signer")
+
+
+def test_files_without_a_policy(extract):
+    # the place of a file in the component store
+    assert extract(b"DCH\x01" + bytes(range(8)), "/Windows/WinSxS/amd64_boot/winsipolicy.p7b") == []
+    with pytest.raises(Unavailable):
+        extract(b"unsupported reparse tag 0x80000017", "/ProgramData/{1}.cip")
+
+
 WHOLE = policy((rule(DENY, "bad.sys"),), (signer(),), (scenario(KERNEL),))
 
 
@@ -293,6 +314,10 @@ WHOLE = policy((rule(DENY, "bad.sys"),), (signer(),), (scenario(KERNEL),))
         WHOLE + bytes(4),
         WHOLE[:-4] + numbers(10),
         numbers(12) + WHOLE[4:],
+        numbers(1) + WHOLE[4:],
+        policy(last=2)[:-4],
+        policy(last=2)[:-4] + numbers(1),
+        policy(last=2) + numbers(3),
         envelope(WHOLE[:-8]),
         envelope(WHOLE, kind="2a864886f70d010701"),
         *(policy(last=11, filled=number) for number in range(8, 12)),

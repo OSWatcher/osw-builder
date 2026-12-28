@@ -76,6 +76,7 @@ export NEOGIT_OBJECT__SECURE=false NEOGIT_OBJECT__KEY=<user> NEOGIT_OBJECT__SECR
 | `plugins/plugins/symbols_service.py` | The `symbols` manifest and its items, shared by Windows and Linux |
 | `plugins/linux_config.py` | Readers of units and XML files, shared by the extractors of Linux configuration. `component` parses its XML with it too |
 | `plugins/linux_kernel.py` | Version and architecture of a kernel image, shared by `linux_symbols` and `syscalls` |
+| `plugins/lzms.py` | Decompression of the `DCS` files of WinSxS, for `cipolicy` |
 | `plugins/secure_boot.py` | Readers of certificates, PKCS #7, signature lists and SBAT, shared by `bootimage`, `revocation` and `cipolicy` |
 | `plugins/migrate.py` | Migration of the graphs written before the manifests |
 | `tests/golden.py`, `tests/data/golden*` | Rows stored by version 0.14.2, that the extractors must still give |

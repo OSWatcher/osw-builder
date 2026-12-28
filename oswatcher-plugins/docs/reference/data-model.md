@@ -486,7 +486,12 @@ One that is older than this feature has no security version, and no reference.
 ## cipolicy
 
 The code integrity policies of Windows (App Control for Business): the driver block list `driversipolicy.p7b`, the other
-`*SiPolicy.p7b`, and `CIPolicies/Active/*.cip`, signed or not.
+`*SiPolicy.p7b`, and `CIPolicies/Active/*.cip`, signed or not. A policy that is in WinSxS only, compressed (`DCS`), is read too.
+The other files there under these names have no node: the patches (`f`, `r`, `n`), and the stubs (`DCH`) of a file that is not there.
+
+**A policy that is on the disk is not always applied.** An administrator
+[has to deploy](https://support.microsoft.com/en-us/topic/kb5042562-guidance-for-blocking-rollback-of-virtualization-based-security-vbs-related-security-updates-b2e7ebf4-f64d-4884-a390-38d63171b8d3)
+the `SKUSiPolicy.p7b` of `System32/SecureBootUpdates`.
 
 | Relationship | `name` |
 |---|---|
@@ -500,12 +505,12 @@ A second rule with the same name is `name (2)`, a second signer `name#2`. The ru
 | Node | Property | Type | Description |
 |---|---|---|---|
 | `CiPolicy` | `name`, `version` | string | As the policy says |
-| | `format` | integer | Of the binary: 1 to 11 are read |
+| | `format` | integer | Of the binary: 2 to 11 are read. `max_version` exists since 3 |
 | | `policy_type`, `platform`, `policy_id`, `base_policy_id` | string | GUIDs. The last two since the format 6 |
 | | `options` | string | Hexadecimal |
 | | `audit` | integer | 1 if what it denies is logged, and runs |
 | | `deny_rules`, `allow_rules`, `attribute_rules`, `signer_rules` | integer | How many, repeated ones included |
-| | `signer`, `issuer` | string | Who signed the policy. Absent without a signature |
+| | `signer`, `issuer` | string | Who signed the policy. Several are joined by ` + `. Absent without a signature |
 | `CiFileRule` | `action` | string | `deny`, `allow`, or `attribute`: what a signer signed must be this file |
 | | `scenarios` | string | Where it applies: `kernel`, `user`. **Without any, the rule is written in the policy and has no effect by itself**: 50 of the 1,713 deny rules of the driver block list of 2026-04 |
 | | `file_name`, `internal_name`, `description`, `product` | string | Of the version resource of the file. `file_name` is its `original_filename`, not its name on the disk |

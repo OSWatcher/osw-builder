@@ -14,14 +14,17 @@ from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Tuple
 from uuid import UUID
 
 from attrs import define, field
-from neogit.resource import Edge, Item, Manifest, Prop, Select, Source
+from neogit.resource import Edge, Item, Manifest, Prop, Select, Source, Unavailable
 
 from plugins.linux_config import numbered
+from plugins.lzms import DCS, read_dcs
 from plugins.plugins.elf import PropValue, present, unique
 from plugins.secure_boot import dotted, read_signed_data, together
 
-CODE_INTEGRITY_POLICY = bytes.fromhex("2b0601040182374f01")
-LAST_FORMAT = 11
+# the types of the content of a signed policy: any one, and the list of what Windows revokes (RvkSiPolicy, 2017)
+CODE_INTEGRITY_POLICIES = (bytes.fromhex("2b0601040182374f01"), bytes.fromhex("2b0601040182375d01"))
+# shortcut: 1 is not read, because no policy has shown what it has after the scenarios
+FORMATS = range(2, 12)
 HEADER_SIZE = 64
 AUDIT_MODE = 0x10000
 ACTIONS = {0: "deny", 1: "allow", 2: "attribute"}
@@ -32,6 +35,10 @@ ALGORITHMS = {20: "sha1", 32: "sha256", 48: "sha384", 64: "sha512"}
 NO_VERSION = "0.0.0.0"
 # what WinSxS has of an updated file, in the directories f, r and n: a checksum, then a patch
 PATCHES = (b"PA30", b"PA31")
+# and of a file that it does not have: these four bytes, then eight that are not its content
+STUB = b"DCH\x01"
+# what a capture has instead of a file that Windows compressed on the disk (CompactOS)
+LOST = b"unsupported reparse tag"
 
 
 class Reader:
@@ -91,7 +98,7 @@ class Policy:
         self.signers: List[Signer] = []
         reader = Reader(data)
         last = reader.number()
-        if not 1 <= last <= LAST_FORMAT:
+        if last not in FORMATS:
             raise ValueError(f"unknown format {last} of code integrity policy")
         self.props |= {"format": last, "policy_type": reader.guid(), "platform": reader.guid()}
         options = reader.number()
@@ -114,6 +121,13 @@ class Policy:
         # how many counts the sections 8 to 11 have when they are empty. They are about settings of applications, hot
         # patches, artifacts (rules, signers, three per scenario), and EKUs that a signer must not have
         self.empty = {8: 1, 9: 1, 10: 2 + 3 * scenarios, 11: 1}
+        # the options of HVCI
+        options = reader.number()
+        if last == 2:
+            # it ends here, without settings, sections or the number of the next one
+            if options or reader.offset != len(data):
+                raise ValueError(f"unknown data at {reader.offset:#x} of a code integrity policy")
+            return
         self._read_settings(reader)
         # each format adds a section to the previous one. The number of the next section ends the policy
         for number in range(3, last + 1):
@@ -166,8 +180,6 @@ class Policy:
                 self.rule_scenarios.setdefault(index, []).append(scenario)
 
     def _read_settings(self, reader: Reader):
-        # the options of HVCI
-        reader.number()
         for _ in range(reader.number()):
             names = reader.text(), reader.text(), reader.text()
             kind = reader.number()
@@ -301,14 +313,20 @@ class CiPolicyExtractor:
     def extract(self, src: Source) -> Iterator[Item]:
         with src.local_path() as path:
             data = path.read_bytes()
-        if data[4:8] in PATCHES:
+        if data[4:8] in PATCHES or data[:4] == STUB:
             return
+        if data.startswith(LOST):
+            raise Unavailable("the capture does not have the content of this file")
+        if data[:4] == DCS:
+            data = read_dcs(data)
         signers = []
-        if data[:1] == b"\x30":
+        # some are signed twice
+        while data[:1] == b"\x30":
             signed = read_signed_data(data)
-            if signed.kind != CODE_INTEGRITY_POLICY:
-                raise ValueError("this is not a signed code integrity policy")
-            data, signers = signed.content.content, signed.signers
+            if signed.kind not in CODE_INTEGRITY_POLICIES:
+                raise ValueError(f"this is not a signed code integrity policy, but {dotted(signed.kind)}")
+            data = signed.content.content
+            signers += signed.signers
         policy = Policy(data)
         actions = [rule["action"] for rule in policy.rules]
         props = {
