@@ -9,8 +9,9 @@ catalogue: "https://www.catalog.update.microsoft.com/"
 # A line is a branch, windows-updates/<build>. versions: its names in the index, from the first one. They share their
 # updates. Its first quarter is the one of `since`.
 since: 2018-01-01
-# the packages of the updates before that day are not downloaded. 2023: first revocations of boot managers
-packages_since: 2023-01-01
+# The packages of the updates before that day are not downloaded. The driver blocklist of October 2022 is the first one that
+# only they have, and the revocations of boot managers started in 2023
+packages_since: 2022-10-01
 lines:
   # and Windows Server 2016
   "14393": {name: Windows 10 1607, versions: ["1607"]}

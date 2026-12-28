@@ -215,7 +215,7 @@ have it, at the path where Windows installs it. Do not count shares on these bra
 
 [Winbindex](https://github.com/m417z/winbindex) tells which file each update has. Every download is checked with its SHA-256. A file whose bytes
 cannot be had is committed by its SHA-1, and the extractors record it as unavailable; the description of the commit lists these files. If the
-SHA-1 is not known either, the update is not captured.
+SHA-1 is not known either, the file is left out, and the description says so: it was not removed from Windows.
 
 The updates are captured from the newest to the oldest, and a package is deleted once it is read. A run only captures what the branches do not
 have: run it again to resume.

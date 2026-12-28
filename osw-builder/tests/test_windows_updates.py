@@ -139,7 +139,7 @@ def test_shipped_catalogue():
 def run(tmp_path):
     """Capture a line from servers with the given contents. Returns the captures, the requests, and what was raised"""
 
-    def run(symbols=(), packages=(), captured=(), stored=(), error=None, free=200, **options):
+    def run(symbols=(), packages=(), captured=(), stored=(), error=None, broken=None, free=200, **options):
         requested = []
         captures = []
 
@@ -167,6 +167,8 @@ def run(tmp_path):
         def capture_neogit(source, name, **kwargs):
             if error:
                 raise error
+            if name == broken:
+                raise OSError("disk error")
             with source as system:
                 files = {
                     path.relative_to(system.root).as_posix(): path.read_text()
@@ -256,16 +258,23 @@ def test_file_without_bytes_is_committed_by_its_hash(run):
     first = captures[-1]
     assert first.files == {KERNEL: "kernel 1", LOADER: "", LIST: ""}
     assert first.hashes == {LOADER: sha1("loader 1"), LIST: sha1("list 0")}
-    assert first.desc.endswith(f"Known by their hash only: {LOADER}, {LIST}")
+    assert first.desc.endswith(f"Known by their hash only: {LOADER}, {LIST}.")
     # another file at the same address is not taken for it
     assert captures[1].hashes[KERNEL] == sha1("kernel 2")
 
 
-def test_update_with_an_unknown_file_is_not_captured(run):
-    # the second list has neither bytes nor a SHA-1
-    captures, _, error = run(symbols=ALL[:3], fails=True)
-    assert [c.name for c in captures] == ["KB1"]
-    assert str(error) == "Not captured: windows-updates/100 KB4, windows-updates/100 KB3"
+def test_file_without_bytes_nor_sha1_is_left_out(run):
+    captures, _, _ = run(symbols=ALL[:3])
+    assert [c.name for c in captures] == ["KB4", "KB3", "KB1"]
+    assert captures[0].files == {KERNEL: "kernel 4", LOADER: ""}
+    assert captures[0].desc.startswith("2 files of Toys 1")
+    assert f"Left out, their SHA-1 is not known: {LIST} (SHA-256 {sha256('list 3')})." in captures[0].desc
+
+
+def test_update_that_fails_does_not_stop_the_others(run):
+    captures, _, error = run(symbols=ALL[:3], packages={"KB3": ["list 3"]}, broken="KB3", fails=True)
+    assert [(c.name, c.before) for c in captures] == [("KB4", None), ("KB1", "KB4")]
+    assert str(error) == "Not captured: windows-updates/100 KB3"
 
 
 def test_run_is_resumed(run):

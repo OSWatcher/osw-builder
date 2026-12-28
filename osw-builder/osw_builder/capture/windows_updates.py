@@ -368,15 +368,20 @@ def _system(files: Mapping[str, File], content: Callable[[File], Path]) -> Itera
             elif file.sha1:
                 target.touch()
                 hashes[path] = file.sha1
-            else:
-                raise RuntimeError(f"No bytes and no SHA-1 for {path}, SHA-256 {file.sha256}")
+            # otherwise nothing can stand for it: the description tells that it is left out
         yield System(root, (), hashes)
 
 
 def _describe(line: str, update: Update, files: Mapping[str, File], got: Bytes) -> str:
-    absent = [path for path, file in files.items() if not got.path(file).exists() and not _is_stored(file)]
-    text = f"{len(files)} files of {line} with {update.title}. Not the whole system."
-    return f"{text} Known by their hash only: {', '.join(sorted(absent))}" if absent else text
+    absent = {path: file for path, file in sorted(files.items()) if not got.path(file).exists()}
+    by_hash = [path for path, file in absent.items() if file.sha1 and not _is_stored(file)]
+    left_out = [f"{path} (SHA-256 {file.sha256})" for path, file in absent.items() if not file.sha1]
+    text = f"{len(files) - len(left_out)} files of {line} with {update.title}. Not the whole system."
+    if by_hash:
+        text += f" Known by their hash only: {', '.join(by_hash)}."
+    if left_out:
+        text += f" Left out, their SHA-1 is not known: {', '.join(left_out)}."
+    return text
 
 
 def _is_stored(file: File) -> bool:
@@ -477,7 +482,7 @@ def capture_updates(
 def _print_plan(branch: str, chosen: Sequence[Tuple[Update, Dict[str, File]]], got: Bytes):
     """What a run on an empty branch would do. It asks the servers about each file, twice per second"""
     seen: Set[str] = set()
-    total = {"symbols": [0, 0], "packages": [0, 0], "hash only": [0, 0], "unknown": [0, 0]}
+    total = {"symbols": [0, 0], "packages": [0, 0], "hash only": [0, 0], "left out": [0, 0]}
     print(f"{branch}: {len(chosen)} commits", flush=True)
     for update, state in reversed(chosen):
         got.get(update, list(state.values()))
@@ -487,7 +492,7 @@ def _print_plan(branch: str, chosen: Sequence[Tuple[Update, Dict[str, File]]], g
         for file in new.values():
             origin = got.found.get(file.sha256)
             source = (
-                "packages" if origin and origin != "symbols" else origin or ("hash only" if file.sha1 else "unknown")
+                "packages" if origin and origin != "symbols" else origin or ("hash only" if file.sha1 else "left out")
             )
             for count in (counts[source], total[source]):
                 count[0] += 1
