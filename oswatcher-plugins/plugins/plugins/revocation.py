@@ -5,23 +5,38 @@
 
 import json
 import struct
-from typing import Any, Dict, Iterator, Optional, Tuple
+from typing import Any, Dict, Iterator, Tuple
 from uuid import UUID
 
 from neogit.resource import Edge, Item, Manifest, Prop, Select, Source
 
 from plugins.plugins.elf import present
-from plugins.secure_boot import CERT_SHA256, CERT_X509, read_certificate, read_sbat, read_signature_lists, sbat_level
+from plugins.secure_boot import (
+    CERT_SHA256,
+    CERT_X509,
+    read_certificate,
+    read_sbat,
+    read_signature_lists,
+    read_svn,
+    sbat_level,
+    svn_level,
+)
 
 # the owner of the entries that are not a hash: the oldest version of a Windows boot application that can run
 SVN_OWNER = UUID("9d132b6c-59d5-4388-ab1c-185c3cb2eb92")
 
 
-def _svn(value: bytes, **described: Optional[str]) -> Item:
-    application = str(UUID(bytes_le=value[1:17]))
-    minor, major = struct.unpack_from("<HH", value, 17)
-    props = {"application": application, "version": f"{major}.{minor}", **described}
-    return Item("RevokedSvn", application, present(props))
+def _svn(value: bytes, **described: Any) -> Iterator[Item]:
+    """The oldest security version of an application that can run, then the ones before, that are revoked"""
+    application = UUID(bytes_le=value[1:17])
+    major, minor = read_svn(value[17:])
+    props = {"application": str(application), "version": f"{major}.{minor}", **described}
+    yield Item("RequiredSvn", str(application), present(props))
+    # shortcut: the older major versions are only listed with a minor version of 0, the only one that was ever seen
+    for refused in (*((number, 0) for number in range(major)), *((major, number) for number in range(minor))):
+        level = svn_level(application, *refused)
+        version = ".".join(str(number) for number in refused)
+        yield Item("RevokedSvn", level, {"level": level, "application": str(application), "version": version})
 
 
 def parse_update(data: bytes) -> Iterator[Item]:
@@ -32,16 +47,15 @@ def parse_update(data: bytes) -> Iterator[Item]:
     for kind, owner, content in read_signature_lists(data[16 + size :]):
         if kind == CERT_X509:
             certificate = read_certificate(content)
-            props = certificate.props
-            item = Item("RevokedCertificate", certificate.sha256, props)
+            found = [Item("RevokedCertificate", certificate.sha256, certificate.props)]
         elif kind == CERT_SHA256 and owner == SVN_OWNER:
-            item = _svn(content)
+            found = list(_svn(content))
         elif kind == CERT_SHA256:
-            item = Item("RevokedImage", content.hex(), {"sha256": content.hex()})
+            found = [Item("RevokedImage", content.hex(), {"sha256": content.hex()})]
         else:
             raise ValueError(f"unknown signature type {kind}")
         # some lists repeat a hash
-        items[item.kind, item.name] = item
+        items |= {(item.kind, item.name): item for item in found}
     yield from items.values()
 
 
@@ -74,7 +88,7 @@ def parse_information(document: Any) -> Iterator[Item]:
         }
         yield Item("RevokedCertificate", entry["thumbprint"].lower(), present(props))
     for entry in document.get("svns", ()):
-        yield _svn(
+        yield from _svn(
             bytes.fromhex(entry["value"]),
             file=entry.get("filename"),
             description=entry.get("description"),
@@ -93,7 +107,7 @@ def parse_level(data: bytes) -> Iterator[Item]:
 class RevocationExtractor:
     manifest = Manifest(
         name="revocation",
-        version=1,
+        version=2,
         kinds={
             "RevokedImage": {
                 "sha256": Prop("string"),
@@ -116,7 +130,8 @@ class RevocationExtractor:
                 "added": Prop("string"),
             },
             "RevokedSbat": {"level": Prop("string"), "component": Prop("string"), "generation": Prop("int")},
-            "RevokedSvn": {
+            "RevokedSvn": {"level": Prop("string"), "application": Prop("string"), "version": Prop("string")},
+            "RequiredSvn": {
                 "application": Prop("string"),
                 "version": Prop("string"),
                 "file": Prop("string"),
@@ -129,6 +144,7 @@ class RevocationExtractor:
             Edge("Blob", "HAS_REVOCATION", "RevokedCertificate", display="table", title="Revocations"),
             Edge("Blob", "HAS_REVOCATION", "RevokedSbat", display="table", title="Revocations"),
             Edge("Blob", "HAS_REVOCATION", "RevokedSvn", display="table", title="Revocations"),
+            Edge("Blob", "HAS_REVOCATION", "RequiredSvn", display="table", title="Revocations"),
         ),
     )
     # Windows has dbx updates in System32/SecureBootUpdates

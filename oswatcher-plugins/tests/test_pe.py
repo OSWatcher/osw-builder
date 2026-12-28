@@ -5,6 +5,7 @@ import pytest
 
 from plugins.plugins.pe import PeExtractor
 from tests.golden import DATA, FileSource, extract_lines, golden_lines
+from tests.test_secure_boot import authenticode
 
 GOLDEN = DATA / "binaries" / "golden.dll"
 # offsets in golden.dll, a PE32+
@@ -79,11 +80,57 @@ def test_what_only_microsoft_tools_write(tmp_path):
     (tmp_path / "file").write_bytes(image)
     (pe,) = extract(tmp_path / "file")
     assert (pe.props["gs"], pe.props["guard_flags"], pe.props["cet_compat"]) == (1, "0x10500", 1)
+    assert (pe.props["xfg"], pe.props["ehcont"], pe.props["reproducible"]) == (0, 0, 0)
     assert "pdb_name" not in pe.props
     assert {child.name: child.props for child in pe.children if child.kind == "PeRichEntry"} == {
         "260.27412": {"product": 260, "build": 27412, "count": 3},
         "261.27412": {"product": 261, "build": 27412, "count": 5},
     }
+
+    # the guard flags, one by one, and the debug entry of a reproducible build
+    struct.pack_into("<I", image, entry + 12, 16)
+    for flags, names in ((0x800000, (1, 0)), (0x400000, (0, 1))):
+        struct.pack_into("<I", image, offset + 256 + 144, flags)
+        (tmp_path / "file").write_bytes(image)
+        (pe,) = extract(tmp_path / "file")
+        assert (pe.props["xfg"], pe.props["ehcont"]) == names
+        assert (pe.props["reproducible"], pe.props["cet_compat"]) == (1, 0)
+
+
+def test_managed(tmp_path):
+    image = bytearray(GOLDEN.read_bytes())
+    assert extract(GOLDEN)[0].props["managed"] == 0
+    struct.pack_into("<II", image, DATA_DIRECTORIES + 14 * 8, 0x1000, 72)
+    (tmp_path / "file").write_bytes(image)
+    assert extract(tmp_path / "file")[0].props["managed"] == 1
+
+
+@pytest.mark.parametrize(
+    "path, rust",
+    [
+        (rb"library\core\src\fmt\mod.rs", 1),
+        (rb"D:\os\rust.tools\lib\rustlib\src\rust\library\alloc\src\vec\mod.rs", 1),
+        (rb"/rustc/" + b"0a" * 20 + rb"\vendor\demangle\src\lib.rs", 1),
+        (rb"/rustc/" + b"0a" * 20 + rb"/src/libcore/slice/mod.rs", 1),
+        (rb"D:\toys\library\core\src\toy.cpp", 0),
+        (rb"looks for /rustc/ in a path", 0),
+    ],
+)
+def test_rust(tmp_path, path, rust):
+    (tmp_path / "file").write_bytes(GOLDEN.read_bytes() + path + b"\0")
+    assert extract(tmp_path / "file")[0].props["rust"] == rust
+
+
+def test_authenticode_hash_does_not_depend_on_the_signature(tmp_path):
+    image = GOLDEN.read_bytes()
+    image += bytes(-len(image) % 8)
+    expected = {f"authenticode_{name}": authenticode(image, name).hex() for name in ("sha1", "sha256")}
+    signed = bytearray(image + struct.pack("<IHH", 16, 0x200, 2) + bytes(8))
+    struct.pack_into("<II", signed, DATA_DIRECTORIES + 4 * 8, len(image), 16)
+    for content in (image, signed):
+        (tmp_path / "file").write_bytes(content)
+        (pe,) = extract(tmp_path / "file")
+        assert {name: pe.props[name] for name in expected} == expected
 
 
 def test_exports_keep_their_name_when_forwarded():

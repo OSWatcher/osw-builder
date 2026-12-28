@@ -10,6 +10,8 @@ import pytest
 from neogit.resource import Select
 
 from plugins.plugins.bootimage import BootImageExtractor
+from plugins.plugins.cipolicy import CiPolicyExtractor
+from plugins.plugins.pe import PeExtractor
 from plugins.plugins.revocation import SVN_OWNER, RevocationExtractor
 from plugins.secure_boot import CERT_SHA256, CERT_X509
 from tests.golden import FileSource, extract_lines
@@ -113,6 +115,32 @@ def vendor_section(allowed, denied):
     return struct.pack("<4I", len(allowed), len(denied), 16, 16 + len(allowed)) + allowed + denied
 
 
+def resources(name, content, address=0x1000):
+    """The section .rsrc: another resource first, then one of type RCDATA in two languages"""
+
+    def directory(*entries):
+        named = sum(bool(key >> 31) for key, _ in entries)
+        return struct.pack("<12xHH", named, len(entries) - named) + b"".join(struct.pack("<II", *e) for e in entries)
+
+    # 24 bytes with an entry, 32 with two
+    types, others, names, languages, leaves = 0, 32, 56, 80, 112
+    label = leaves + 32
+    data = label + 2 + 2 * len(name)
+    down = 1 << 31
+    return b"".join(
+        (
+            directory((3, down | others), (10, down | names)),
+            directory((1, leaves + 16)),
+            directory((down | label, down | languages)),
+            directory((1033, leaves), (1036, leaves + 16)),
+            struct.pack("<4I", address + data, len(content), 0, 0),
+            struct.pack("<4I", address + types, 1, 0, 0),
+            struct.pack("<H", len(name)) + name.encode("utf-16-le"),
+            content,
+        )
+    )
+
+
 SBAT = b"sbat,1,SBAT Version,sbat,1,https://example.com\nshim.toys,3,Toys,shim,15.8,mail:toys@example.com\n"
 
 
@@ -173,6 +201,7 @@ def test_signed_shim(extract):
         "subject": "UEFI Publisher",
         "issuer": "UEFI CA 2011",
         "sha256": hashlib.sha256(publisher).hexdigest(),
+        "sha1": hashlib.sha1(publisher).hexdigest(),
         "not_before": "2020-01-31",
         "not_after": "2051-01-02",
         "role": "signer",
@@ -238,6 +267,34 @@ def test_image_without_signature(extract):
         "signatures": 0,
         "sbat": 0,
     }
+
+
+@pytest.mark.parametrize("major, revoked", [(11, True), (12, False)])
+def test_security_version_of_a_windows_boot_application(extract, major, revoked):
+    sections = {b".text": b"code", b".rsrc": resources("BOOTMGRSECURITYVERSIONNUMBER", struct.pack("<HH", 0, major))}
+    image = pe(sections, subsystem=16)
+    (item,) = extract(sign(image, signature(authenticode(image), "Windows", "PCA 2011")), path="/Windows/winload.exe")
+    assert item.props["subsystem"] == "windows_boot_application"
+    assert item.props["signature_matches"] == 1
+    assert item.props["svn"] == f"{major}.0"
+    value = b"\1" + UUID("9d132b61-59d5-4388-ab1c-185c3cb2eb92").bytes_le + struct.pack("<HH", 0, 12) + bytes(11)
+    thumbprint = hashlib.sha1(certificate("PCA 2011", "Root", 7)).hexdigest().upper()
+    document = {
+        "images": {},
+        "certificates": [{"thumbprint": thumbprint, "subjectName": "CN = PCA 2011", "issuerName": "CN = Root"}],
+        "svns": [{"value": value.hex()}],
+    }
+    refused = extract(json.dumps(document).encode(), RevocationExtractor(), "/dbx_info_msft_latest.json")
+    # the equalities of the references of the manifest
+    levels = {found.props["level"] for found in refused if found.kind == "RevokedSvn"}
+    assert (item.props["svn_level"] in levels) == revoked
+    (named,) = [found.props["sha1"] for found in refused if found.kind == "RevokedCertificate"]
+    assert children(item, "BootSigner")["PCA 2011"]["sha1"] == named
+
+
+def test_other_resources_are_not_a_security_version(extract):
+    (item,) = extract(pe({b".text": b"code", b".rsrc": resources("OTHER", bytes(4))}))
+    assert "svn" not in item.props and "svn_level" not in item.props
 
 
 def test_section_names_that_are_cut(extract):
@@ -307,8 +364,12 @@ def test_dbx_update(extract):
     kind, name, props = items[2]
     assert (kind, name, props["subject"]) == ("RevokedCertificate", hashlib.sha256(revoked).hexdigest(), "Old CA")
     application = "9d132b61-59d5-4388-ab1c-185c3cb2eb92"
-    assert items[3] == ("RevokedSvn", application, {"application": application, "version": "12.1"})
-    assert len(items) == 4
+    assert items[3] == ("RequiredSvn", application, {"application": application, "version": "12.1"})
+    # every version before, and nothing else
+    assert items[4:] == [
+        ("RevokedSvn", f"{application},{v}", {"level": f"{application},{v}", "application": application, "version": v})
+        for v in (f"{major}.0" for major in range(13))
+    ]
 
 
 def test_dbx_information(extract):
@@ -325,7 +386,15 @@ def test_dbx_information(extract):
         ("RevokedImage", "ab" * 32, {"sha256": "ab" * 32, "machine": "x64", "optional": 0, **known}),
         ("RevokedImage", "cd" * 32, {"sha256": "cd" * 32, "machine": "ia32", "optional": 1, **known}),
         ("RevokedCertificate", "ef" * 20, {"sha1": "ef" * 20, "subject": "Old CA", "issuer": "Root"}),
-        ("RevokedSvn", str(UUID(int=0)), {"application": str(UUID(int=0)), "version": "2.0", "file": "boot.efi"}),
+        ("RequiredSvn", str(UUID(int=0)), {"application": str(UUID(int=0)), "version": "2.0", "file": "boot.efi"}),
+        *(
+            (
+                "RevokedSvn",
+                f"{UUID(int=0)},{version}",
+                {"level": f"{UUID(int=0)},{version}", "application": str(UUID(int=0)), "version": version},
+            )
+            for version in ("0.0", "1.0")
+        ),
     ]
 
 
@@ -336,7 +405,14 @@ def test_sbat_level_revokes_the_generations_before(extract):
 
 
 def test_references_lead_to_what_other_kinds_have():
-    kinds = {**BootImageExtractor.manifest.kinds, **RevocationExtractor.manifest.kinds}
+    extractors = BootImageExtractor, RevocationExtractor, PeExtractor, CiPolicyExtractor
+    kinds = {name: props for extractor in extractors for name, props in extractor.manifest.kinds.items()}
     refs = [ref for kind in kinds.values() for prop in kind.values() for ref in prop.refs]
-    assert {ref.kind for ref in refs} >= {"RevokedImage", "RevokedSbat", "RevokedCertificate"}
+    assert {ref.kind for ref in refs} >= {
+        "RevokedImage",
+        "RevokedSbat",
+        "RevokedCertificate",
+        "RevokedSvn",
+        "CiFileRule",
+    }
     assert all(ref.prop in kinds[ref.kind] for ref in refs)

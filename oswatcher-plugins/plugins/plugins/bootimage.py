@@ -3,13 +3,15 @@
 
 """What Secure Boot checks in an EFI image: who signed it, its SBAT generations, and the certificates it trusts
 
+The applications that the Windows boot manager starts (winload, ...) are included, and its security version.
+
 Whether an image is revoked is not one of its properties: they refer to the lists of the manifest `revocation`.
 """
 
 import hashlib
 import re
 import struct
-from typing import Dict, Iterable, Iterator, List, Optional, Tuple
+from typing import Dict, Iterator, List, Optional, Tuple
 from uuid import UUID
 
 from neogit.resource import Edge, Item, Manifest, Prop, Ref, Select, Source
@@ -17,6 +19,7 @@ from neogit.resource import Edge, Item, Manifest, Prop, Ref, Select, Source
 from plugins.linux_config import numbered
 from plugins.plugins.elf import PropValue, present
 from plugins.secure_boot import (
+    BOOT_MANAGER,
     CERT_SHA256,
     CERT_X509,
     Signature,
@@ -25,7 +28,10 @@ from plugins.secure_boot import (
     read_sbat,
     read_signature,
     read_signature_lists,
+    read_svn,
     sbat_level,
+    svn_level,
+    together,
 )
 
 SUBSYSTEMS = {
@@ -33,9 +39,11 @@ SUBSYSTEMS = {
     11: "efi_boot_service_driver",
     12: "efi_runtime_driver",
     13: "efi_rom",
+    16: "windows_boot_application",
 }
 MACHINES = {0x14C: "i386", 0x1C2: "arm", 0x8664: "amd64", 0xAA64: "arm64", 0x5064: "riscv64", 0x6264: "loongarch64"}
 PKCS_SIGNED_DATA = 2
+SVN_RESOURCE = "BOOTMGRSECURITYVERSIONNUMBER"
 SHIM_VERSION = re.compile(rb"\$Version: ([^$\0]{1,80}?) \$")
 
 CERTIFICATE = {
@@ -74,8 +82,9 @@ class Image:
             self._section(optional + optional_size + 40 * index, names if symbols else 0) for index in range(sections)
         ]
 
-    def _section(self, offset: int, names: int) -> Tuple[bytes, bytes]:
-        name, size, _, raw_size, start = struct.unpack_from("<8sIIII", self.data, offset)
+    def _section(self, offset: int, names: int) -> Tuple[bytes, int, int, int]:
+        """Name, address in memory, and the extent in the file"""
+        name, size, address, raw_size, start = struct.unpack_from("<8sIIII", self.data, offset)
         if raw_size:
             self._extents.append((start, raw_size))
         name = name.rstrip(b"\0")
@@ -83,11 +92,35 @@ class Image:
             long_name = names + int(name[1:])
             name = self.data[long_name : long_name + 64].partition(b"\0")[0]
         # the file has more, for the alignment. A size of 0 is from old linkers
-        return name, self.data[start : start + min(size or raw_size, raw_size)]
+        return name, address, start, start + min(size or raw_size, raw_size)
 
     def section(self, name: bytes) -> bytes:
         # without a table of long names, they are cut at 8 characters
-        return next((content for found, content in self.sections if found in (name, name[:8])), b"")
+        return next((self.data[start:end] for found, _, start, end in self.sections if found in (name, name[:8])), b"")
+
+    def resource(self, name: str) -> Optional[bytes]:
+        """The content of the resource that has this name, in the first language"""
+        table = self.section(b".rsrc")
+        encoded = name.encode("utf-16-le")
+        label = table.find(struct.pack("<H", len(name)) + encoded)
+        if label < 0:
+            return None
+        address = next(address for found, address, _, _ in self.sections if found == b".rsrc")
+
+        def entries(offset: int) -> Iterator[Tuple[int, int]]:
+            """Name or number, then offset. The first bit is set for a name, and for the offset of a directory"""
+            named, others = struct.unpack_from("<HH", table, offset + 12)
+            for entry in range(named + others):
+                key, target = struct.unpack_from("<II", table, offset + 16 + 8 * entry)
+                yield key, target & 0x7FFFFFFF
+
+        for _, kind in entries(0):
+            for key, languages in entries(kind):
+                if key == label | 1 << 31:
+                    _, leaf = next(entries(languages))
+                    start, size = struct.unpack_from("<II", table, leaf)
+                    return table[start - address : start - address + size]
+        return None
 
     def digest(self, algorithm: str) -> str:
         """The Authenticode hash, computed like the firmware: HashPeImage() of EDK II
@@ -123,7 +156,8 @@ def _signers(signatures: List[Signature]) -> Iterator[Item]:
     for signature in signatures:
         for role, certificates in (("signer", signature.signers), ("chain", signature.others)):
             for certificate in certificates:
-                yield Item("BootSigner", certificate.subject, {**certificate.props, "role": role})
+                props = {**certificate.props, "sha1": certificate.sha1, "role": role}
+                yield Item("BootSigner", certificate.subject, props)
 
 
 def _sbat(image: Image) -> Iterator[Item]:
@@ -198,19 +232,19 @@ def _unique(items: Iterator[Item]) -> List[Item]:
     return [Item(item.kind, name, item.props) for name, item in zip(names, distinct)]
 
 
-def _together(values: Iterable[str]) -> Optional[str]:
-    return " + ".join(dict.fromkeys(values)) or None
-
-
 class BootImageExtractor:
     manifest = Manifest(
         name="bootimage",
-        version=1,
+        version=2,
         kinds={
             "BootImage": {
                 "authenticode_sha256": Prop(
                     "string",
-                    refs=(Ref("RevokedImage", "sha256", "Revoked"), Ref("DeniedHash", "sha256", "Denied by a shim")),
+                    refs=(
+                        Ref("RevokedImage", "sha256", "Revoked"),
+                        Ref("DeniedHash", "sha256", "Denied by a shim"),
+                        Ref("CiFileRule", "digest", "In a code integrity policy"),
+                    ),
                 ),
                 "machine": Prop("string"),
                 "subsystem": Prop("string"),
@@ -220,6 +254,8 @@ class BootImageExtractor:
                 "signature_matches": Prop("int", "flag"),
                 "shim_version": Prop("string"),
                 "sbat": Prop("int", "flag"),
+                "svn": Prop("string"),
+                "svn_level": Prop("string", refs=(Ref("RevokedSvn", "level", "Revoked"),)),
             },
             "SbatEntry": {
                 "component": Prop("string"),
@@ -233,6 +269,7 @@ class BootImageExtractor:
             "BootSigner": {
                 **CERTIFICATE,
                 "role": Prop("string"),
+                "sha1": Prop("string", refs=(Ref("RevokedCertificate", "sha1", "Revoked"),)),
                 "sha256": Prop(
                     "string",
                     refs=(
@@ -282,16 +319,20 @@ class BootImageExtractor:
         signers = [certificate for signature in signatures for certificate in signature.signers]
         matches = int(all(s.digest == image.digest(s.algorithm) for s in signatures)) if signatures else None
         version = SHIM_VERSION.search(data)
+        resource = image.resource(SVN_RESOURCE)
+        svn = read_svn(resource) if resource else None
         props: Dict[str, Optional[PropValue]] = {
             "authenticode_sha256": image.digest("sha256"),
             "machine": MACHINES.get(image.machine, f"{image.machine:#x}"),
             "subsystem": SUBSYSTEMS[image.subsystem],
             "signatures": len(signatures),
-            "signer": _together(certificate.subject for certificate in signers),
-            "issuer": _together(certificate.issuer for certificate in signers),
+            "signer": together(certificate.subject for certificate in signers),
+            "issuer": together(certificate.issuer for certificate in signers),
             "signature_matches": matches,
             "shim_version": version[1].decode(errors="replace") if version else None,
             "sbat": int(bool(sbat)),
+            "svn": f"{svn[0]}.{svn[1]}" if svn else None,
+            "svn_level": svn_level(BOOT_MANAGER, *svn) if svn else None,
         }
         children = [
             *sbat,

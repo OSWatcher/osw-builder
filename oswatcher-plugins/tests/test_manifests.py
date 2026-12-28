@@ -74,31 +74,28 @@ ELF = """
 PE = """
 {
   "name": "pe",
-  "version": 1,
+  "version": 2,
   "kinds": {
-    "Pe": {"props": {
-      "machine": {"type": "string"}, "subsystem": {"type": "string"},
-      "dll": {"type": "int", "format": "flag"}, "dynamic_base": {"type": "int", "format": "flag"},
-      "high_entropy_va": {"type": "int", "format": "flag"}, "nx_compat": {"type": "int", "format": "flag"},
-      "guard_cf": {"type": "int", "format": "flag"}, "force_integrity": {"type": "int", "format": "flag"},
-      "appcontainer": {"type": "int", "format": "flag"}, "no_seh": {"type": "int", "format": "flag"},
-      "safe_seh": {"type": "int", "format": "flag"}, "gs": {"type": "int", "format": "flag"},
-      "cet_compat": {"type": "int", "format": "flag"},
-      "guard_flags": {"type": "string", "format": "hex"}, "linker_version": {"type": "string"},
-      "timestamp": {"type": "int"}, "pdb_name": {"type": "string"}, "signed": {"type": "int", "format": "flag"},
-      "signer": {"type": "string"}, "file_version": {"type": "string"}, "original_filename": {"type": "string"},
-      "company": {"type": "string"}
-    }},
-    "PeImport": {"props": {
-      "dll": {"type": "string"}, "function": {"type": "string"}, "delay": {"type": "int", "format": "flag"}
-    }},
-    "PeExport": {"props": {
-      "function": {"type": "string"}, "ordinal": {"type": "int"}, "forwarder": {"type": "string"}
-    }},
-    "PeSection": {"props": {
-      "size": {"type": "int"}, "virtual_size": {"type": "int"},
-      "characteristics": {"type": "string", "format": "hex"}
-    }},
+    "Pe": {"props": {"machine": {"type": "string"}, "subsystem": {"type": "string"}, "dll": {"type": "int",
+      "format": "flag"}, "dynamic_base": {"type": "int", "format": "flag"}, "high_entropy_va": {"type": "int",
+      "format": "flag"}, "nx_compat": {"type": "int", "format": "flag"}, "guard_cf": {"type": "int", "format":
+      "flag"}, "force_integrity": {"type": "int", "format": "flag"}, "appcontainer": {"type": "int", "format":
+      "flag"}, "no_seh": {"type": "int", "format": "flag"}, "safe_seh": {"type": "int", "format": "flag"}, "gs":
+      {"type": "int", "format": "flag"}, "cet_compat": {"type": "int", "format": "flag"}, "xfg": {"type": "int",
+      "format": "flag"}, "ehcont": {"type": "int", "format": "flag"}, "guard_flags": {"type": "string", "format":
+      "hex"}, "linker_version": {"type": "string"}, "timestamp": {"type": "int"}, "reproducible": {"type": "int",
+      "format": "flag"}, "managed": {"type": "int", "format": "flag"}, "rust": {"type": "int", "format": "flag"},
+      "pdb_name": {"type": "string"}, "signed": {"type": "int", "format": "flag"}, "signer": {"type": "string"},
+      "issuer": {"type": "string"}, "authenticode_sha1": {"type": "string", "refs": [{"kind": "CiFileRule",
+      "prop": "digest", "title": "In a code integrity policy"}]}, "authenticode_sha256": {"type": "string",
+      "refs": [{"kind": "CiFileRule", "prop": "digest", "title": "In a code integrity policy"}]}, "file_version":
+      {"type": "string"}, "original_filename": {"type": "string"}, "company": {"type": "string"}}},
+    "PeImport": {"props": {"dll": {"type": "string"}, "function": {"type": "string"}, "delay": {"type": "int",
+      "format": "flag"}}},
+    "PeExport": {"props": {"function": {"type": "string"}, "ordinal": {"type": "int"}, "forwarder": {"type":
+      "string"}}},
+    "PeSection": {"props": {"size": {"type": "int"}, "virtual_size": {"type": "int"}, "characteristics": {"type":
+      "string", "format": "hex"}}},
     "PeRichEntry": {"props": {"product": {"type": "int"}, "build": {"type": "int"}, "count": {"type": "int"}}}
   },
   "edges": [
@@ -113,18 +110,21 @@ PE = """
 BOOTIMAGE = """
 {
   "name": "bootimage",
-  "version": 1,
+  "version": 2,
   "kinds": {
     "BootImage": {"props": {"authenticode_sha256": {"type": "string", "refs": [{"kind": "RevokedImage", "prop":
-      "sha256", "title": "Revoked"}, {"kind": "DeniedHash", "prop": "sha256", "title": "Denied by a shim"}]},
-      "machine": {"type": "string"}, "subsystem": {"type": "string"}, "signatures": {"type": "int"}, "signer":
-      {"type": "string"}, "issuer": {"type": "string"}, "signature_matches": {"type": "int", "format": "flag"},
-      "shim_version": {"type": "string"}, "sbat": {"type": "int", "format": "flag"}}},
+      "sha256", "title": "Revoked"}, {"kind": "DeniedHash", "prop": "sha256", "title": "Denied by a shim"},
+      {"kind": "CiFileRule", "prop": "digest", "title": "In a code integrity policy"}]}, "machine": {"type":
+      "string"}, "subsystem": {"type": "string"}, "signatures": {"type": "int"}, "signer": {"type": "string"},
+      "issuer": {"type": "string"}, "signature_matches": {"type": "int", "format": "flag"}, "shim_version":
+      {"type": "string"}, "sbat": {"type": "int", "format": "flag"}, "svn": {"type": "string"}, "svn_level":
+      {"type": "string", "refs": [{"kind": "RevokedSvn", "prop": "level", "title": "Revoked"}]}}},
     "SbatEntry": {"props": {"component": {"type": "string"}, "generation": {"type": "int"}, "level": {"type":
-      "string", "refs": [{"kind": "RevokedSbat", "prop": "level", "title": "Revoked"}]}, "vendor": {"type": "string"},
-      "package": {"type": "string"}, "version": {"type": "string"}, "url": {"type": "string"}}},
+      "string", "refs": [{"kind": "RevokedSbat", "prop": "level", "title": "Revoked"}]}, "vendor": {"type":
+      "string"}, "package": {"type": "string"}, "version": {"type": "string"}, "url": {"type": "string"}}},
     "BootSigner": {"props": {"subject": {"type": "string"}, "issuer": {"type": "string"}, "not_before": {"type":
-      "string"}, "not_after": {"type": "string"}, "role": {"type": "string"}, "sha256": {"type": "string", "refs":
+      "string"}, "not_after": {"type": "string"}, "role": {"type": "string"}, "sha1": {"type": "string", "refs":
+      [{"kind": "RevokedCertificate", "prop": "sha1", "title": "Revoked"}]}, "sha256": {"type": "string", "refs":
       [{"kind": "RevokedCertificate", "prop": "sha256", "title": "Revoked"}, {"kind": "DeniedCertificate", "prop":
       "sha256", "title": "Denied by a shim"}]}}},
     "VendorCertificate": {"props": {"subject": {"type": "string"}, "issuer": {"type": "string"}, "not_before":
@@ -151,24 +151,55 @@ BOOTIMAGE = """
 REVOCATION = """
 {
   "name": "revocation",
-  "version": 1,
+  "version": 2,
   "kinds": {
     "RevokedImage": {"props": {"sha256": {"type": "string"}, "machine": {"type": "string"}, "file": {"type":
-      "string"}, "company": {"type": "string"}, "description": {"type": "string"}, "authority": {"type": "string"},
-      "added": {"type": "string"}, "optional": {"type": "int", "format": "flag"}}},
+      "string"}, "company": {"type": "string"}, "description": {"type": "string"}, "authority": {"type":
+      "string"}, "added": {"type": "string"}, "optional": {"type": "int", "format": "flag"}}},
     "RevokedCertificate": {"props": {"sha256": {"type": "string"}, "sha1": {"type": "string"}, "subject": {"type":
       "string"}, "issuer": {"type": "string"}, "not_before": {"type": "string"}, "not_after": {"type": "string"},
       "description": {"type": "string"}, "added": {"type": "string"}}},
     "RevokedSbat": {"props": {"level": {"type": "string"}, "component": {"type": "string"}, "generation": {"type":
       "int"}}},
-    "RevokedSvn": {"props": {"application": {"type": "string"}, "version": {"type": "string"}, "file": {"type":
+    "RevokedSvn": {"props": {"level": {"type": "string"}, "application": {"type": "string"}, "version": {"type":
+      "string"}}},
+    "RequiredSvn": {"props": {"application": {"type": "string"}, "version": {"type": "string"}, "file": {"type":
       "string"}, "description": {"type": "string"}, "added": {"type": "string"}}}
   },
   "edges": [
     {"from": "Blob", "rel": "HAS_REVOCATION", "to": "RevokedImage", "display": "table", "title": "Revocations"},
     {"from": "Blob", "rel": "HAS_REVOCATION", "to": "RevokedCertificate", "display": "table", "title": "Revocations"},
     {"from": "Blob", "rel": "HAS_REVOCATION", "to": "RevokedSbat", "display": "table", "title": "Revocations"},
-    {"from": "Blob", "rel": "HAS_REVOCATION", "to": "RevokedSvn", "display": "table", "title": "Revocations"}
+    {"from": "Blob", "rel": "HAS_REVOCATION", "to": "RevokedSvn", "display": "table", "title": "Revocations"},
+    {"from": "Blob", "rel": "HAS_REVOCATION", "to": "RequiredSvn", "display": "table", "title": "Revocations"}
+  ]
+}
+"""
+CIPOLICY = """
+{
+  "name": "cipolicy",
+  "version": 1,
+  "kinds": {
+    "CiPolicy": {"props": {"name": {"type": "string"}, "version": {"type": "string"}, "format": {"type": "int"},
+      "policy_type": {"type": "string"}, "platform": {"type": "string"}, "policy_id": {"type": "string"},
+      "base_policy_id": {"type": "string"}, "options": {"type": "string", "format": "hex"}, "audit": {"type":
+      "int", "format": "flag"}, "deny_rules": {"type": "int"}, "allow_rules": {"type": "int"}, "attribute_rules":
+      {"type": "int"}, "signer_rules": {"type": "int"}, "signer": {"type": "string"}, "issuer": {"type":
+      "string"}}},
+    "CiFileRule": {"props": {"action": {"type": "string"}, "scenarios": {"type": "string"}, "file_name": {"type":
+      "string"}, "internal_name": {"type": "string"}, "description": {"type": "string"}, "product": {"type":
+      "string"}, "min_version": {"type": "string"}, "max_version": {"type": "string"}, "digest": {"type":
+      "string"}, "algorithm": {"type": "string"}, "package": {"type": "string"}, "package_version": {"type":
+      "string"}, "path": {"type": "string"}, "app_ids": {"type": "string"}}},
+    "CiSigner": {"props": {"action": {"type": "string"}, "scenarios": {"type": "string"}, "tbs_hash": {"type":
+      "string"}, "known_root": {"type": "int"}, "ekus": {"type": "string"}, "issuer": {"type": "string"},
+      "publisher": {"type": "string"}, "oem": {"type": "string"}, "signed_after": {"type": "string"}}}
+  },
+  "edges": [
+    {"from": "Blob", "rel": "HAS_CI_POLICY", "to": "CiPolicy", "display": "tree", "title": "Code integrity policy"},
+    {"from": "CiPolicy", "rel": "HAS_FILE_RULE", "to": "CiFileRule"},
+    {"from": "CiPolicy", "rel": "HAS_SIGNER", "to": "CiSigner"},
+    {"from": "CiSigner", "rel": "HAS_FILE_RULE", "to": "CiFileRule"}
   ]
 }
 """
@@ -184,8 +215,8 @@ STRINGS = """
 
 @pytest.mark.parametrize(
     "expected",
-    [WINREG, SYMBOLS, ELF, PE, BOOTIMAGE, REVOCATION, STRINGS],
-    ids=["winreg", "symbols", "elf", "pe", "bootimage", "revocation", "strings"],
+    [WINREG, SYMBOLS, ELF, PE, BOOTIMAGE, REVOCATION, CIPOLICY, STRINGS],
+    ids=["winreg", "symbols", "elf", "pe", "bootimage", "revocation", "cipolicy", "strings"],
 )
 def test_manifest_is_the_normative_one(expected):
     document = json.loads(expected)

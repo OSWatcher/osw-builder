@@ -25,9 +25,10 @@ poetry install
 | `dbus` | System bus configuration | Services, and who can talk to them |
 | `systemd` | Units of the system manager | Sections and directives |
 | `elf` | ELF executables and shared objects | Hardening flags, toolchain, needed libraries, imports, exports, sections |
-| `pe` | PE files with code | Hardening flags, toolchain, signature, version, imports, exports, sections |
-| `bootimage` | PE files that EFI runs: shim, GRUB, Linux kernels, `bootmgfw.efi` | Authenticode hash, who signed it, SBAT generations, and what a shim accepts and refuses |
-| `revocation` | Updates of the UEFI dbx, and SBAT levels | The images, certificates and generations that Secure Boot refuses |
+| `pe` | PE files with code | Hardening flags, toolchain, signature, Authenticode hash, version, imports, exports, sections |
+| `bootimage` | PE files that EFI or the Windows boot manager runs: shim, GRUB, Linux kernels, `bootmgfw.efi`, `winload.efi` | Authenticode hash, who signed it, SBAT generations, security version, and what a shim accepts and refuses |
+| `revocation` | Updates of the UEFI dbx, and SBAT levels | The images, certificates, generations and security versions that Secure Boot refuses |
+| `cipolicy` | Code integrity policies of Windows: driver block list, `*SiPolicy.p7b`, `*.cip` | The files and the signers that they deny or allow, with versions |
 | `strings` | The same as `elf` and `pe` | Strings of the read-only data. Only runs when named |
 
 ## Usage

@@ -8,6 +8,7 @@ from neogit.resource import AnyExtractor, Select
 from .autoload import AutoloadExtractor
 from .bootimage import BootImageExtractor
 from .bus import BusExtractor
+from .cipolicy import CiPolicyExtractor
 from .dbus import DbusExtractor
 from .elf import ElfExtractor
 from .filetype import FileTypeExtractor
@@ -45,6 +46,7 @@ EXTRACTORS: Tuple[AnyExtractor, ...] = (
     BootImageExtractor(Select(paths=("vmlinu[xz]*", "*.efi", "*.efi.signed*"))),
     BootImageExtractor(PeExtractor.select),
     RevocationExtractor(),
+    CiPolicyExtractor(),
 )
 
 # too large to run on every release: only when named

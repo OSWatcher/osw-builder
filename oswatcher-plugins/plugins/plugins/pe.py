@@ -6,13 +6,15 @@
 The hardening flags have the meaning of checksec.py: https://github.com/Wenzel/checksec.py
 """
 
+import re
 import struct
 from collections import defaultdict
 from typing import DefaultDict, Dict, Iterator, List, Optional
 
 import lief
-from neogit.resource import Edge, Item, Manifest, Prop, Select, Source
+from neogit.resource import Edge, Item, Manifest, Prop, Ref, Select, Source
 
+from plugins.plugins.bootimage import Image
 from plugins.plugins.elf import PropValue, enum_name, present, text, unique
 
 DllFlag = lief.PE.OptionalHeader.DLL_CHARACTERISTICS
@@ -20,6 +22,15 @@ FileFlag = lief.PE.Header.CHARACTERISTICS
 CNT_CODE = 0x20
 MEM_EXECUTE = 0x20000000
 EX_CET_COMPAT = 0x1
+GUARD_EH_CONTINUATION = 0x400000
+GUARD_XFG = 0x800000
+# Where the standard library of Rust was compiled, in its panic messages. Not the pattern of elf: with the compiler of
+# Microsoft these paths are relative, or below D:\os. Two patterns, because a search for a constant start is much faster
+RUST_SOURCES = (
+    re.compile(rb"library[/\\](?:alloc|core|std)[/\\]src[/\\][\w/\\]{1,80}\.rs"),
+    re.compile(rb"/rustc/[0-9a-f]{40}[/\\]"),
+)
+IN_POLICY = (Ref("CiFileRule", "digest", "In a code integrity policy"),)
 
 
 def parse_pe(path: str):
@@ -119,14 +130,24 @@ def _is_signed(pe, data: bytes) -> bool:
     return bool(data[directory.rva : directory.rva + directory.size])
 
 
-def _signer(pe) -> Optional[str]:
+def _signer(pe) -> Dict[str, Optional[PropValue]]:
     # shortcut: lief 0.14.0 does not parse the signatures of sbsign (GRUB, the shim tools), so they have no signer: read
     # their certificates when secure boot is studied
     for signature in pe.signatures:
         for signer in signature.signers:
             if signer.cert is not None:
-                return text(signer.cert.subject)
-    return None
+                return {"signer": text(signer.cert.subject), "issuer": text(signer.cert.issuer)}
+    return {}
+
+
+def _authenticode(data: bytes) -> Dict[str, Optional[PropValue]]:
+    """What a code integrity policy, a catalog or a signature names the file by"""
+    try:
+        image = Image(data)
+    except (ValueError, struct.error):
+        # lief reads some damaged files
+        return {}
+    return {f"authenticode_{algorithm}": image.digest(algorithm) for algorithm in ("sha1", "sha256")}
 
 
 def _version_info(pe) -> Dict[str, Optional[PropValue]]:
@@ -173,14 +194,20 @@ def _props(pe, data: bytes) -> Dict[str, PropValue]:
         "guard_flags": None if guard_flags is None else f"{int(guard_flags):#x}",
         "linker_version": f"{optional.major_linker_version}.{optional.minor_linker_version}",
         "timestamp": header.time_date_stamps,
+        "reproducible": int(any(enum_name(debug.type) == "REPRO" for debug in pe.debug)),
+        "managed": int(bool(pe.data_directory(lief.PE.DataDirectory.TYPES.CLR_RUNTIME_HEADER).rva)),
+        "rust": int(any(pattern.search(data) for pattern in RUST_SOURCES)),
         "pdb_name": _pdb_name(pe, data),
         "signed": int(_is_signed(pe, data)),
-        "signer": _signer(pe),
+        **_signer(pe),
+        **_authenticode(data),
         **_version_info(pe),
     }
     # the flags that only exist for some architectures
     if enum_name(optional.magic) == "PE32_PLUS":
         props["high_entropy_va"] = int(optional.has(DllFlag.HIGH_ENTROPY_VA))
+        props["xfg"] = int(bool(int(guard_flags or 0) & GUARD_XFG))
+        props["ehcont"] = int(bool(int(guard_flags or 0) & GUARD_EH_CONTINUATION))
     if machine in ("amd64", "i386"):
         props["cet_compat"] = _cet_compat(pe)
     if machine == "i386":
@@ -193,7 +220,7 @@ def _props(pe, data: bytes) -> Dict[str, PropValue]:
 class PeExtractor:
     manifest = Manifest(
         name="pe",
-        version=1,
+        version=2,
         kinds={
             "Pe": {
                 "machine": Prop("string"),
@@ -209,12 +236,20 @@ class PeExtractor:
                 "safe_seh": Prop("int", "flag"),
                 "gs": Prop("int", "flag"),
                 "cet_compat": Prop("int", "flag"),
+                "xfg": Prop("int", "flag"),
+                "ehcont": Prop("int", "flag"),
                 "guard_flags": Prop("string", "hex"),
                 "linker_version": Prop("string"),
                 "timestamp": Prop("int"),
+                "reproducible": Prop("int", "flag"),
+                "managed": Prop("int", "flag"),
+                "rust": Prop("int", "flag"),
                 "pdb_name": Prop("string"),
                 "signed": Prop("int", "flag"),
                 "signer": Prop("string"),
+                "issuer": Prop("string"),
+                "authenticode_sha1": Prop("string", refs=IN_POLICY),
+                "authenticode_sha256": Prop("string", refs=IN_POLICY),
                 "file_version": Prop("string"),
                 "original_filename": Prop("string"),
                 "company": Prop("string"),

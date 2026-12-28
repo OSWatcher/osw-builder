@@ -383,12 +383,17 @@ A second child with the same name and other properties is `name (2)`.
 | | `safe_seh` | integer | i386 only |
 | | `cet_compat` | integer | i386 and amd64 only |
 | | `gs` | integer | 1 with a security cookie |
+| | `xfg`, `ehcont` | integer | 64 bits only. eXtended Flow Guard, and the table of EH continuation targets: bits `0x800000` and `0x400000` of `guard_flags` |
 | | `guard_flags` | string | Hexadecimal, from the load configuration |
 | | `linker_version` | string | |
 | | `timestamp` | integer | Of the header. A hash in a reproducible build |
+| | `reproducible` | integer | 1 with a debug entry of type `IMAGE_DEBUG_TYPE_REPRO` (16): `timestamp` is then a hash, not a date. A linker that writes a constant instead leaves no such entry |
+| | `managed` | integer | 1 with a CLR header: .NET, where flags such as `guard_cf` or `cet_compat` say little |
+| | `rust` | integer | 1 if it has the standard library of Rust, whose panic messages have the path of its sources: at least a part of it is in Rust |
 | | `pdb_name` | string | As recorded by the linker: may be a full path |
 | | `signed` | integer | 1 with an embedded signature, which is not verified. Most Windows files are signed in a catalog instead |
-| | `signer` | string | Subject of the certificate that signed. Absent if lief cannot read the signature, such as the ones of `sbsign` |
+| | `signer`, `issuer` | string | Subject of the certificate that signed, and of the one that issued it. Absent if lief cannot read the signature, such as the ones of `sbsign` |
+| | `authenticode_sha1`, `authenticode_sha256` | string | What a signature, a catalog or a code integrity policy names the file by. Not the hash of the file. → [`CiFileRule`](#cipolicy) |
 | | `file_version` | string | The four numbers |
 | | `original_filename`, `company` | string | |
 | `PeImport` | `dll` | string | In lower case |
@@ -403,6 +408,7 @@ A second child with the same name and other properties is `name (2)`.
 ## bootimage
 
 The PE files with an EFI subsystem: shim, GRUB, the tools of shim, Linux kernels with an EFI stub, Windows boot managers.
+And the ones with the subsystem of the Windows boot applications: `bootmgr.efi`, `winload`, `winresume`, `memtest`.
 Whether one is revoked is not stored, because it changes and the file does not: the properties marked → refer to the nodes
 of [revocation](#revocation), and readers look for the first list that has the same value.
 
@@ -421,18 +427,21 @@ A second child with the same name is `name#2`.
 
 | Node | Property | Type | Description |
 |---|---|---|---|
-| `BootImage` | `authenticode_sha256` | string | What a signature signs and the dbx lists. Not the hash of the file. → `RevokedImage`, `DeniedHash` |
+| `BootImage` | `authenticode_sha256` | string | What a signature signs and the dbx lists. Not the hash of the file. → `RevokedImage`, `DeniedHash`, `CiFileRule` |
 | | `machine`, `subsystem` | string | `amd64`, `efi_application`, ... |
 | | `signatures` | integer | How many. They are not verified |
 | | `signer`, `issuer` | string | Common names of the certificates that signed, and of the ones that issued them. Several are joined by ` + ` |
 | | `signature_matches` | integer | 1 if every signature has the digest of this file. Absent without a signature |
 | | `shim_version` | string | Shim since 0.7 only |
 | | `sbat` | integer | 1 if it has SBAT metadata |
+| | `svn` | string | Security version of a Windows boot manager, `12.0`, from its resource `BOOTMGRSECURITYVERSIONNUMBER`. Absent from the older ones, and from the other boot applications |
+| | `svn_level` | string | `<GUID of the boot manager>,<svn>`. → `RevokedSvn` |
 | `SbatEntry` | `component`, `vendor`, `package`, `version`, `url` | string | |
 | | `generation` | integer | |
 | | `level` | string | `<component>,<generation>`. → `RevokedSbat` |
 | `BootSigner` | `role` | string | `signer`, or `chain` for the other certificates of the signature |
 | | `sha256` | string | Of the certificate. → `RevokedCertificate`, `DeniedCertificate` |
+| | `sha1` | string | Of the certificate: the JSON of Microsoft has no other name for it. → `RevokedCertificate` |
 | `BootSigner`, `VendorCertificate`, `DeniedCertificate` | `subject`, `issuer`, `not_before`, `not_after` | string | Common names, and days |
 | `VendorHash`, `DeniedHash` | `sha256` | string | |
 | `SbatPolicy` | `policy` | string | `automatic` is what shim writes in the firmware, `latest` what it writes when told to |
@@ -449,7 +458,8 @@ description of the same list by Microsoft, and the SBAT levels of shim.
 | `(Blob)-[:HAS_REVOCATION]->(RevokedImage)` | The Authenticode hash |
 | `(Blob)-[:HAS_REVOCATION]->(RevokedCertificate)` | SHA-256 of the certificate, or SHA-1 in the JSON |
 | `(Blob)-[:HAS_REVOCATION]->(RevokedSbat)` | `<component>,<generation>`: one node per refused generation |
-| `(Blob)-[:HAS_REVOCATION]->(RevokedSvn)` | GUID of a Windows boot application |
+| `(Blob)-[:HAS_REVOCATION]->(RevokedSvn)` | `<application>,<version>`: one node per refused security version of a Windows boot application |
+| `(Blob)-[:HAS_REVOCATION]->(RequiredSvn)` | GUID of the application |
 
 | Node | Property | Type | Description |
 |---|---|---|---|
@@ -460,8 +470,55 @@ description of the same list by Microsoft, and the SBAT levels of shim.
 | `RevokedCertificate` | `sha256`, `sha1`, `subject`, `issuer`, `not_before`, `not_after`, `description`, `added` | string | |
 | `RevokedSbat` | `level`, `component` | string | |
 | | `generation` | integer | |
-| `RevokedSvn` | `application`, `version` | string | The oldest version that can run |
-| | `file`, `description`, `added` | string | |
+| `RevokedSvn` | `level`, `application`, `version` | string | Before 12.0, the major versions are listed with the minor version 0 only: no other one was ever seen |
+| `RequiredSvn` | `application`, `version` | string | The oldest version that can run |
+| | `file`, `description`, `added` | string | `added` is the day of the last change of the version |
+
+The firmware does not check a security version: the boot manager itself compares its own with the one of the dbx, and
+[refuses to run](https://support.microsoft.com/en-us/topic/kb5025885-how-to-manage-the-windows-boot-manager-revocations-for-secure-boot-changes-associated-with-cve-2023-24932-41a975df-beb2-40c1-99a3-b3ff139f832d).
+One that is older than this feature has no security version, and no reference.
+
+## cipolicy
+
+The code integrity policies of Windows (App Control for Business): the driver block list `driversipolicy.p7b`, the other
+`*SiPolicy.p7b`, and `CIPolicies/Active/*.cip`, signed or not.
+
+| Relationship | `name` |
+|---|---|
+| `(Blob)-[:HAS_CI_POLICY]->(CiPolicy)` | `policy` |
+| `(CiPolicy)-[:HAS_FILE_RULE]->(CiFileRule)` | The file name, or else the other name, path or hash that the rule has. Then ` from <min_version>`, if there is one |
+| `(CiPolicy)-[:HAS_SIGNER]->(CiSigner)` | Hash of the certificate, publisher and OEM |
+| `(CiSigner)-[:HAS_FILE_RULE]->(CiFileRule)` | Same as above. Only what is in these files: the rules `attribute`. The others are exceptions |
+
+A second rule with the same name is `name (2)`, a second signer `name#2`. The rules that are twice in a policy have one node.
+
+| Node | Property | Type | Description |
+|---|---|---|---|
+| `CiPolicy` | `name`, `version` | string | As the policy says |
+| | `format` | integer | Of the binary: 1 to 11 are read |
+| | `policy_type`, `platform`, `policy_id`, `base_policy_id` | string | GUIDs. The last two since the format 6 |
+| | `options` | string | Hexadecimal |
+| | `audit` | integer | 1 if what it denies is logged, and runs |
+| | `deny_rules`, `allow_rules`, `attribute_rules`, `signer_rules` | integer | How many, repeated ones included |
+| | `signer`, `issuer` | string | Who signed the policy. Absent without a signature |
+| `CiFileRule` | `action` | string | `deny`, `allow`, or `attribute`: what a signer signed must be this file |
+| | `scenarios` | string | Where it applies: `kernel`, `user`. **Without any, the rule is written in the policy and has no effect by itself**: 50 of the 1,713 deny rules of the driver block list of 2026-04 |
+| | `file_name`, `internal_name`, `description`, `product` | string | Of the version resource of the file. `file_name` is its `original_filename`, not its name on the disk |
+| | `min_version`, `max_version` | string | Both included. A deny rule with a `min_version` and no `max_version` denies the versions up to it, [says Microsoft](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/design/select-types-of-rules-to-create). Absent with a hash |
+| | `digest`, `algorithm` | string | A hash, see below |
+| | `package`, `package_version`, `path`, `app_ids` | string | |
+| `CiSigner` | `action` | string | `allow`, `deny`, `sign an update of the policy`, `sign a supplemental policy`, `code integrity signer`, or `unused`. A signer with two actions has two nodes |
+| | `scenarios` | string | |
+| | `tbs_hash` | string | Of the signed part of a certificate, of the signer or above it |
+| | `known_root` | integer | Instead of a hash: the number that Windows gives to a root of Microsoft |
+| | `ekus`, `issuer`, `publisher`, `oem`, `signed_after` | string | What else must match |
+
+**The type of a `digest` is not in the policy.** The tools of Microsoft
+[write four per file](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/design/select-types-of-rules-to-create#more-information-about-hashes):
+its Authenticode SHA-1 and SHA-256, and the ones of its first page. Nothing in the binary tells them apart, and only the first
+two can be equal to the `authenticode_*` of a file. In the driver block list of 2026-04, whose XML names them, 578 of the
+1,702 are hashes of a page. So a digest that leads to no stored file does not mean that the denied file is not stored: look for
+another rule about it.
 
 ## strings
 
