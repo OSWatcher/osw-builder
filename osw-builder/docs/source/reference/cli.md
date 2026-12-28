@@ -144,8 +144,8 @@ osw-builder capture_revocations [-d]
 
 | Branch | Content | Date of a commit |
 |---|---|---|
-| `revocations/uefi-dbx` | Updates of the UEFI variable dbx, from [fwupd/dbx-firmware](https://github.com/fwupd/dbx-firmware) | In the name of the file |
-| `revocations/microsoft-dbx` | Description of the same list, from [microsoft/secureboot_objects](https://github.com/microsoft/secureboot_objects) | Of the git commit |
+| `revocations/uefi-dbx` | Updates of the UEFI variable dbx, from [fwupd/dbx-firmware](https://github.com/fwupd/dbx-firmware) | In the name of the file. Since the end of 2024, when fwupd added it: the name has the day of the build |
+| `revocations/microsoft-dbx` | Description of the same list, from [microsoft/secureboot_objects](https://github.com/microsoft/secureboot_objects) | Of the author of the git commit |
 | `revocations/shim-sbat` | SBAT levels that [shim](https://github.com/rhboot/shim) delivered | In the level |
 
 Run it again to follow the lists, then `runner extract <commit> revocation` on the new commits.

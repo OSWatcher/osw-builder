@@ -15,12 +15,16 @@ def test_dbx_keeps_the_architectures_that_did_not_change():
             "DBXUpdateSVN-20261020-kek2011.x64.bin": b"svn",
             "DBXUpdate-20210429.x64.metainfo.xml": b"",
             "DBUpdate2024.bin": b"",
-        }
+        },
+        {
+            "DBXUpdate-20210429.x64.bin": datetime(2022, 8, 23, tzinfo=timezone.utc),
+            "DBXUpdateSVN-20261020-kek2011.x64.bin": datetime(2026, 12, 10, tzinfo=timezone.utc),
+        },
     )
     assert [(state.name, state.date) for state in states] == [
         ("dbx-20200729", datetime(2020, 7, 29, tzinfo=timezone.utc)),
         ("dbx-20210429", datetime(2021, 4, 29, tzinfo=timezone.utc)),
-        ("dbx-20261020", datetime(2026, 10, 20, tzinfo=timezone.utc)),
+        ("dbx-20261020", datetime(2026, 12, 10, tzinfo=timezone.utc)),
     ]
     assert states[0].files == {"dbxupdate_x64.bin": b"x64 of 2020", "dbxupdate_aa64.bin": b"aa64 of 2020"}
     assert states[2].files == {
@@ -110,3 +114,7 @@ def test_information_is_followed_when_it_is_renamed(tmp_path):
         ("Add hashes", {"dbx_info_msft.json": b"second"}),
     ]
     assert states[0].name.startswith(f"{states[0].date:%Y-%m-%d}-")
+    assert revocations._added(tmp_path).keys() == {
+        f"{revocations.INFORMATION_DIRECTORY}/dbx_info_msft_{name}"
+        for name in ("1_6_25.csv", "1_14_25.json", "latest.json")
+    }

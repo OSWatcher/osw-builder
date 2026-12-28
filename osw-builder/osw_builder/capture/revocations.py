@@ -34,8 +34,12 @@ def _day(digits: str) -> datetime:
     return datetime.strptime(digits[:8], "%Y%m%d").replace(tzinfo=timezone.utc)
 
 
-def dbx_states(updates: Dict[str, bytes]) -> List[State]:
-    """From DBXUpdate-<day>.<architecture>.bin and DBXUpdateSVN-<day>-<key>.x64.bin, which change on different days"""
+def dbx_states(updates: Dict[str, bytes], added: Dict[str, datetime]) -> List[State]:
+    """From DBXUpdate-<day>.<architecture>.bin and DBXUpdateSVN-<day>-<key>.x64.bin, which change on different days
+
+    Since the end of 2024, this is the day of the build, one to three months before anyone can have the list. The day
+    when fwupd added the file is then the date: at most some days too late.
+    """
     states: Dict[str, State] = {}
     files: Dict[str, bytes] = {}
     found = [
@@ -45,7 +49,8 @@ def dbx_states(updates: Dict[str, bytes]) -> List[State]:
         svn, day, target = match.groups()
         target = f"svn_{target.removesuffix('.x64')}" if svn else target
         files = {**files, f"dbxupdate_{target}.bin": updates[name]}
-        states[day] = State(f"dbx-{day}", _day(day), "UEFI revocation list (dbx)", files)
+        date = added[name] if day > "2024" else _day(day)
+        states[day] = State(f"dbx-{day}", date, "UEFI revocation list (dbx)", files)
     return list(states.values())
 
 
@@ -78,6 +83,19 @@ def _files(repository: Path, commit: str, directory: str = "") -> List[str]:
     return names.decode().splitlines()
 
 
+def _added(repository: Path) -> Dict[str, datetime]:
+    """When each file was committed first"""
+    dates: Dict[str, datetime] = {}
+    # not the date of the committer, that a rebase changes
+    log = _git(repository, "log", "--reverse", "--no-renames", "--diff-filter=A", "--name-only", "--format=date %aI")
+    for line in log.decode().splitlines():
+        if line.startswith("date "):
+            date = datetime.fromisoformat(line.removeprefix("date "))
+        elif line:
+            dates.setdefault(line, date)
+    return dates
+
+
 def newest_information(names: List[str]) -> str:
     """Of dbx_info_msft_latest.json and dbx_info_msft_<month>_<day>_<year>.json"""
 
@@ -91,7 +109,7 @@ def newest_information(names: List[str]) -> str:
 def information_states(repository: Path) -> List[State]:
     """Each version of the list in the repository of Microsoft"""
     states: List[State] = []
-    log = _git(repository, "log", "--first-parent", "--reverse", "--format=%H %cI %s", "--", INFORMATION_DIRECTORY)
+    log = _git(repository, "log", "--first-parent", "--reverse", "--format=%H %aI %s", "--", INFORMATION_DIRECTORY)
     for line in log.decode().splitlines():
         commit, date, subject = line.split(" ", 2)
         names = [
@@ -140,7 +158,7 @@ def capture_revocations():
             for name in _files(repository, "HEAD")
             if name.startswith("DBXUpdate") and name.endswith(".bin")
         }
-        _capture("revocations/uefi-dbx", dbx_states(updates))
+        _capture("revocations/uefi-dbx", dbx_states(updates, _added(repository)))
     with _clone(INFORMATION_REPOSITORY) as repository:
         _capture("revocations/microsoft-dbx", information_states(repository))
     with _clone(SHIM_REPOSITORY) as repository:
