@@ -241,6 +241,18 @@ def test_vendor_list_with_a_cut_entry(extract):
     assert set(children(item, "DeniedHash")) == {bytes(32).hex()}
 
 
+def test_vendor_section_of_centos_7(extract):
+    """Three parts instead of two"""
+    known = signature_list(CERT_X509, certificate("A", "A")) + signature_list(CERT_SHA256, b"a" * 32)
+    denied = signature_list(CERT_SHA256, b"b" * 32)
+    # like there, nothing is aligned
+    fields = struct.pack("<6I", 0, len(known), len(denied), 24, 25, 25 + len(known))
+    (item,) = extract(pe({b".vendor_cert": fields + b"\0" + known + denied}))
+    assert set(children(item, "VendorCertificate")) == {"A"}
+    assert set(children(item, "VendorHash")) == {(b"a" * 32).hex()}
+    assert set(children(item, "DeniedHash")) == {(b"b" * 32).hex()}
+
+
 @pytest.mark.parametrize(
     "content",
     [b"", b"MZ" + bytes(100), b"\x7fELF" + bytes(100), pe({b".text": b"code"}, subsystem=3), pe({})[:0x90]],

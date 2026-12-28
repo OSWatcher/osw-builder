@@ -128,6 +128,7 @@ BOOTIMAGE = """
       "sha256", "title": "Denied by a shim"}]}}},
     "VendorCertificate": {"props": {"subject": {"type": "string"}, "issuer": {"type": "string"}, "not_before":
       {"type": "string"}, "not_after": {"type": "string"}, "sha256": {"type": "string"}}},
+    "VendorHash": {"props": {"sha256": {"type": "string"}}},
     "DeniedCertificate": {"props": {"subject": {"type": "string"}, "issuer": {"type": "string"}, "not_before":
       {"type": "string"}, "not_after": {"type": "string"}, "sha256": {"type": "string"}}},
     "DeniedHash": {"props": {"sha256": {"type": "string"}}},
@@ -139,6 +140,7 @@ BOOTIMAGE = """
     {"from": "BootImage", "rel": "HAS_SBAT_ENTRY", "to": "SbatEntry"},
     {"from": "BootImage", "rel": "HAS_SIGNER", "to": "BootSigner"},
     {"from": "BootImage", "rel": "HAS_VENDOR_CERTIFICATE", "to": "VendorCertificate"},
+    {"from": "BootImage", "rel": "HAS_VENDOR_HASH", "to": "VendorHash"},
     {"from": "BootImage", "rel": "HAS_DENIED_CERTIFICATE", "to": "DeniedCertificate"},
     {"from": "BootImage", "rel": "HAS_DENIED_HASH", "to": "DeniedHash"},
     {"from": "BootImage", "rel": "HAS_SBAT_POLICY", "to": "SbatPolicy"}

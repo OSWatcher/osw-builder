@@ -313,6 +313,7 @@ of [revocation](#revocation), and readers look for the first list that has the s
 | `(BootImage)-[:HAS_SBAT_ENTRY]->(SbatEntry)` | The component: `grub`, `grub.debian` |
 | `(BootImage)-[:HAS_SIGNER]->(BootSigner)` | Subject of the certificate |
 | `(BootImage)-[:HAS_VENDOR_CERTIFICATE]->(VendorCertificate)` | Subject. What a shim trusts in addition to the firmware |
+| `(BootImage)-[:HAS_VENDOR_HASH]->(VendorHash)` | The Authenticode hash that a shim accepts, whoever signed it |
 | `(BootImage)-[:HAS_DENIED_CERTIFICATE]->(DeniedCertificate)` | Subject. What a shim refuses (its vendor dbx) |
 | `(BootImage)-[:HAS_DENIED_HASH]->(DeniedHash)` | The Authenticode hash that a shim refuses |
 | `(BootImage)-[:HAS_SBAT_POLICY]->(SbatPolicy)` | `<policy> <component>` |
@@ -334,7 +335,7 @@ A second child with the same name is `name#2`.
 | `BootSigner` | `role` | string | `signer`, or `chain` for the other certificates of the signature |
 | | `sha256` | string | Of the certificate. → `RevokedCertificate`, `DeniedCertificate` |
 | `BootSigner`, `VendorCertificate`, `DeniedCertificate` | `subject`, `issuer`, `not_before`, `not_after` | string | Common names, and days |
-| `DeniedHash` | `sha256` | string | |
+| `VendorHash`, `DeniedHash` | `sha256` | string | |
 | `SbatPolicy` | `policy` | string | `automatic` is what shim writes in the firmware, `latest` what it writes when told to |
 | | `component`, `date` | string | |
 | | `generation` | integer | The oldest one that can run |

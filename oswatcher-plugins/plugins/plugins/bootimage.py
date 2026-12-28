@@ -10,6 +10,7 @@ import hashlib
 import re
 import struct
 from typing import Dict, Iterable, Iterator, List, Optional, Tuple
+from uuid import UUID
 
 from neogit.resource import Edge, Item, Manifest, Prop, Ref, Select, Source
 
@@ -136,23 +137,33 @@ def _embedded(image: Image) -> Iterator[Item]:
     # shortcut: shim 0.4 and older have them in .data, where nothing leads to them: look for certificates there if what
     # the distributions of 2012 and 2013 trusted is studied
     section = image.section(b".vendor_cert")
-    if len(section) < 16:
+    if len(section) < 24:
         return
-    allowed_size, denied_size, allowed, denied = struct.unpack_from("<4I", section)
-    for kind, start, size in (("VendorCertificate", allowed, allowed_size), ("DeniedCertificate", denied, denied_size)):
-        data = section[start : start + size]
-        if data[:1] == b"\x30":
-            certificate = read_certificate(data)
-            yield Item(kind, certificate.subject, certificate.props)
-        elif len(data) >= 28:
-            for signature_type, _, content in read_signature_lists(data):
-                if signature_type == CERT_X509:
-                    certificate = read_certificate(content)
-                    yield Item(kind, certificate.subject, certificate.props)
-                elif signature_type == CERT_SHA256 and start == denied:
-                    yield Item("DeniedHash", content.hex(), {"sha256": content.hex()})
-                else:
-                    raise ValueError(f"unexpected signature type {signature_type}")
+    fields = struct.unpack_from("<6I", section)
+    # sizes, then offsets. The first data follows them
+    if fields[3] == 24:
+        # shim 15 of CentOS 7.6 to 7.8: a certificate, a list to accept, a list to refuse
+        accepted, refused = [(fields[3], fields[0]), (fields[4], fields[1])], (fields[5], fields[2])
+    else:
+        accepted, refused = [(fields[2], fields[0])], (fields[3], fields[1])
+    for prefix, start, size in (*(("Vendor", *part) for part in accepted), ("Denied", *refused)):
+        for signature_type, content in _signature_data(section[start : start + size]):
+            if signature_type == CERT_X509:
+                certificate = read_certificate(content)
+                yield Item(f"{prefix}Certificate", certificate.subject, certificate.props)
+            elif signature_type == CERT_SHA256:
+                yield Item(f"{prefix}Hash", content.hex(), {"sha256": content.hex()})
+            else:
+                raise ValueError(f"unknown signature type {signature_type}")
+
+
+def _signature_data(data: bytes) -> Iterator[Tuple[UUID, bytes]]:
+    """One certificate, or signature lists"""
+    if data[:1] == b"\x30":
+        yield CERT_X509, data
+    elif len(data) >= 28:
+        for kind, _, content in read_signature_lists(data):
+            yield kind, content
 
 
 def _sbat_policies(image: Image) -> Iterator[Item]:
@@ -222,6 +233,7 @@ class BootImageExtractor:
                 ),
             },
             "VendorCertificate": {**CERTIFICATE, "sha256": Prop("string")},
+            "VendorHash": {"sha256": Prop("string")},
             "DeniedCertificate": {**CERTIFICATE, "sha256": Prop("string")},
             "DeniedHash": {"sha256": Prop("string")},
             "SbatPolicy": {
@@ -236,6 +248,7 @@ class BootImageExtractor:
             Edge("BootImage", "HAS_SBAT_ENTRY", "SbatEntry"),
             Edge("BootImage", "HAS_SIGNER", "BootSigner"),
             Edge("BootImage", "HAS_VENDOR_CERTIFICATE", "VendorCertificate"),
+            Edge("BootImage", "HAS_VENDOR_HASH", "VendorHash"),
             Edge("BootImage", "HAS_DENIED_CERTIFICATE", "DeniedCertificate"),
             Edge("BootImage", "HAS_DENIED_HASH", "DeniedHash"),
             Edge("BootImage", "HAS_SBAT_POLICY", "SbatPolicy"),
