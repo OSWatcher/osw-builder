@@ -34,6 +34,8 @@ An extractor attaches its nodes below a `Blob`, or below the root `Tree` of a co
 
 On the root `Tree` of a commit, the same property tells that this version of the extractor has nothing left to extract from the files of the commit. Without it, or with an older version, some files can have nothing attached because nobody looked at them: do not count.
 
+`absent`, on a `Blob`, tells that it was committed by its hash (`Neogit.commit(hashes=...)`), and that its bytes are in no storage. Every extractor records it as unavailable. A commit that has the bytes removes the property; extract it with `retry_unavailable`.
+
 Kinds use `hash v1` unless their manifest has its own function:
 
 ```

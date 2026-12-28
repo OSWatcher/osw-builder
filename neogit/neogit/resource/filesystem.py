@@ -12,6 +12,8 @@ from .model import Child, Content, Edge, Manifest, PropValue
 
 TREE = "Tree"
 BLOB = "Blob"
+# set on a Blob that was committed by its hash, and whose bytes are in no storage. Bookkeeping, like a run record
+ABSENT = "absent"
 
 
 def _hash_tree(props: Mapping[str, PropValue], content: Content, children: Sequence[Child]) -> str:

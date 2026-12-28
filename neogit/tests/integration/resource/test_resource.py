@@ -1,4 +1,5 @@
 """Extraction, run records and fsck on a real Neo4j"""
+from hashlib import sha1
 from pathlib import PurePosixPath
 
 import pytest
@@ -166,6 +167,61 @@ def test_commit_without_mime_types_is_not_complete(neogit, release):
     types.select = Select()
     assert neogit.extract(release, [by_type, types])["ini"].untyped == 0
     assert complete(neogit) == {"release": 1}
+
+
+def test_file_known_by_its_hash_only(neogit, tmp_path):
+    neogit.init()
+    (tmp_path / "a.ini").write_text("[a]\nk = 1\n")
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "b.ini").write_text("[b]\nk = 2\n")
+    whole = neogit._resolve_tree_hash(neogit.commit("whole", tmp_path, branch_name="whole"))
+    known = sha1(b"[b]\nk = 2\n").hexdigest()
+    neogit._object_driver.delete_object(
+        neogit._object_driver.get_object(neogit._object_driver.get_container("objects"), known)
+    )
+
+    (tmp_path / "sub" / "b.ini").write_text("")
+    commit = neogit.commit("by hash", tmp_path, hashes={"sub/b.ini": known})
+    # the tree is the one of the real files, and the placeholder is not stored
+    assert neogit._resolve_tree_hash(commit) == whole
+    assert not neogit.has_object(known) and not neogit.has_object(sha1(b"").hexdigest())
+    by_type = Spy()
+    by_type.select = Select(mime_types=("text/x-ini",))
+
+    class ReadMime(Mime):
+        select = Select()
+
+        def extract(self, src):
+            with src.local_path():
+                yield from super().extract(src)
+
+    types = ReadMime()
+    reports = neogit.extract(commit, [by_type, types])
+    # nothing is left to extract
+    assert (reports["ini"].extracted, reports["ini"].untyped, reports["ini"].failed) == (1, 0, {})
+    assert (reports["mime"].extracted, reports["mime"].unavailable) == (1, 1)
+    assert complete(neogit) == {"whole": 1, "by hash": 1}
+
+    # a commit that has the bytes
+    (tmp_path / "sub" / "b.ini").write_text("[b]\nk = 2\n")
+    (tmp_path / "c").touch()
+    commit = neogit.commit("later", tmp_path)
+    assert query(neogit, "MATCH (b:Blob) WHERE b.absent IS NOT NULL RETURN b.hash") == []
+    assert neogit.extract(commit, [Spy()], retry_unavailable=True)["ini"].extracted == 1
+
+
+def test_missing_bytes_of_a_file_that_was_committed_with_them(neogit, release):
+    known = sha1(b"[b]\nk = 2\n").hexdigest()
+    neogit._object_driver.delete_object(
+        neogit._object_driver.get_object(neogit._object_driver.get_container("objects"), known)
+    )
+    # a failure to try again, such as the wrong storage
+    assert list(neogit.extract(release, [Spy()])["ini"].failed) == [PurePosixPath("/b.INI")]
+
+
+def test_hash_without_a_placeholder(neogit, tmp_path):
+    with pytest.raises(ValueError, match="No placeholder"):
+        neogit.commit("by hash", tmp_path, hashes={"a": "0" * 40})
 
 
 def test_unavailable_is_recorded(neogit, release):
