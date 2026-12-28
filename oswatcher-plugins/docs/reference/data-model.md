@@ -227,6 +227,79 @@ The last rule that matches wins. `position` orders the rules of one policy, not 
 | `UnitDirective` | `key` | string | |
 | | `value` | string | Empty when the unit resets a list |
 
+## autoload
+
+What the kernel can load by itself, from `modules.alias`, `modules.dep`, `modules.builtin` and `modules.builtin.modinfo`
+of the newest kernel of the system, and the files of `modprobe.d`. Attached to the root `Tree`.
+
+| Relationship | `name` |
+|---|---|
+| `(Tree)-[:HAS_AUTOLOAD_MODULE]->(AutoloadModule)` | `<trigger> <module>`, without the version of the kernel |
+
+| Node | Property | Type | Description |
+|---|---|---|---|
+| `AutoloadModule` | `trigger` | string | What the kernel asks for: `net-pf`, `fs`, `tty-ldisc`, ... `algif` is for the modules that `AF_ALG` asks for by name. The aliases of devices are only in `kmod` |
+| | `module` | string | With `_`, never `-` |
+| | `state` | string | `loadable`, `blocked` by a rule of modprobe, or `builtin`: always there, and no rule can block it |
+| | `reach` | string | How an ordinary user could trigger it: `socket`, `mount`, `tty`, `netlink admin` or `other` |
+| | `blocked_by` | string | The rules, with their files |
+| | `aliases` | string | The aliases of this trigger, `net-pf-33` |
+
+- `reach` is a table made by hand, and an **upper bound**: capabilities, user namespaces, sysctl or an LSM decide too.
+- A module that is only blocked for some of its aliases is `loadable`.
+- What is compiled without the option to be a module is in none of these files. Before Linux 5.2 nothing tells the aliases
+  of what is built in: only the ones listed in `autoload.py` have a row. CentOS 6 has no `modules.builtin`.
+
+## services
+
+One row per service of the systemd system manager, with its drop-ins. Attached to the root `Tree`. Without the other names
+of a service, the masked ones, and the links to a file outside of the `systemd/system` directories.
+
+| Relationship | `name` |
+|---|---|
+| `(Tree)-[:HAS_SYSTEMD_SERVICE]->(SystemdService)` | `ssh.service` |
+
+| Node | Property | Type | Description |
+|---|---|---|---|
+| `SystemdService` | `user` | string | `root` by default, `dynamic` for `DynamicUser=` without a name |
+| | `ProtectSystem`, `PrivateTmp`, `SystemCallFilter`, ... | string | The directives of `systemd.exec` that confine a service, absent when they are not set. Booleans are `yes` or `no`, and the values of a list are separated by spaces |
+
+The drop-ins of one instance (`getty@tty1.service.d`) are not read.
+
+## bus
+
+One row per name that a service can have on the D-Bus system bus, from the activation files, the policies and the units.
+Attached to the root `Tree`.
+
+| Relationship | `name` |
+|---|---|
+| `(Tree)-[:HAS_BUS_NAME]->(BusName)` | The bus name |
+
+| Node | Property | Type | Description |
+|---|---|---|---|
+| `BusName` | `user` | string | Who runs the service: the user of its unit, else of its activation file, else who the policies let have the name |
+| | `activatable` | integer | 1 if the bus starts the service when it is called |
+| | `any_user` | string | Whether the policies let a user without any special group call `all`, `some` or `none` of its methods |
+
+- A service can still refuse a call, most often by asking polkit.
+- D-Bus reads the files of a directory in no order: they are read by name here.
+
+## sudo
+
+`/etc/sudoers` and `/etc/sudoers.d`, also in `/usr/etc`. The aliases of a file (`User_Alias`) are not replaced.
+
+| Relationship | `name` |
+|---|---|
+| `(Blob)-[:HAS_SUDO_RULE]->(SudoRule)` | The rule, one per command |
+| `(Blob)-[:HAS_SUDO_DEFAULT]->(SudoDefault)` | The setting |
+
+| Node | Property | Type | Description |
+|---|---|---|---|
+| `SudoRule` | `who`, `host`, `runas`, `command` | string | |
+| | `nopasswd` | integer | 1 if no password is asked |
+| `SudoDefault` | `setting` | string | `targetpw`: a rule for `ALL` then asks for the password of root |
+| | `scope` | string | `:user`, `@host`, `!command` or `>runas`. Absent when it is for all |
+
 ## elf
 
 The executables and shared objects. Relocatable objects (kernel modules) are skipped. A property that does not apply is

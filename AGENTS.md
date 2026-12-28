@@ -5,7 +5,7 @@ Three Python packages. Read the guide of a package before working in it, and run
 | Directory | Role | Guide |
 |---|---|---|
 | `neogit/` | Merkle store on Neo4j, generic persister of extracted resources, `fsck` | [CLAUDE.md](neogit/CLAUDE.md) |
-| `oswatcher-plugins/` | Extractors: registry, symbols, syscalls, MIME types | [AGENTS.md](oswatcher-plugins/AGENTS.md) |
+| `oswatcher-plugins/` | Extractors: registry, symbols, syscalls, MIME types, Linux configuration, binary hardening | [AGENTS.md](oswatcher-plugins/AGENTS.md) |
 | `osw-builder/` | Capture from a VM, a disk or cloud image, or a root filesystem | [AGENTS.md](osw-builder/AGENTS.md) |
 
 - `osw-builder` depends on the two others, and `oswatcher-plugins` on `neogit`, by path (`../neogit`): an edit is

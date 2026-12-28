@@ -5,7 +5,7 @@ The storage settings of neogit (`NEOGIT_*` variables) must be the ones used for 
 ## `runner extract [OPTIONS] COMMIT_HASH [EXTRACTORS]...`
 
 Runs extractors on the files of a commit: `filetype`, `winreg`, `symbols`, `syscalls`, `kmod`, `polkit`, `dbus`,
-`systemd`, `elf`, `pe`, `bootimage`, `revocation`, `strings`. Without a name, all of them run except `strings`, which would
+`systemd`, `autoload`, `services`, `bus`, `sudo`, `elf`, `pe`, `bootimage`, `revocation`, `strings`. Without a name, all of them run except `strings`, which would
 store thousands of nodes per binary. The order of the names does not matter: `symbols`, `elf`, `pe`, `bootimage` and
 `strings` always run after `filetype`, whose MIME types they need.
 
@@ -15,7 +15,8 @@ store thousands of nodes per binary. The order of the names does not matter: `sy
 | `--retry-unavailable` | Extract again the files recorded as unavailable, such as a binary without a PDB on the symbol server |
 | `-d`, `--debug` | Debug output |
 
-It prints one line per extractor, with the number of files: extracted, already done, unavailable, failed. When none is left, it
+It prints one line per extractor, with the number of files: extracted, already done, unavailable, failed. `autoload`,
+`services` and `bus` read many files, but count as one: the whole filesystem. When none is left, it
 records that the extractor analyzed the whole commit: a census only counts such commits. An extractor that needs MIME types
 does not, when some files have none.
 

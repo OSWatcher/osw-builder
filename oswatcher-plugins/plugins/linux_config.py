@@ -1,11 +1,11 @@
 # Copyright 2021-2026 Mathieu Tarral
 # SPDX-License-Identifier: Apache-2.0
 
-"""Readers of Linux configuration files, shared by kmod, polkit, dbus and systemd. The files are untrusted"""
+"""Readers of Linux configuration files, shared by the extractors of what is in them. The files are untrusted"""
 
 from collections import Counter
 from typing import Counter as CounterType
-from typing import Dict, Iterable, Iterator, List, Set, Tuple
+from typing import Dict, Iterable, Iterator, List, Sequence, Set, Tuple
 from xml.etree.ElementTree import Element, TreeBuilder
 from xml.parsers.expat import ExpatError, ParserCreate
 
@@ -17,6 +17,16 @@ BLANKS = " \t\r\n"
 def read_text(src: Source) -> str:
     with src.local_path() as path:
         return path.read_text(encoding="utf-8-sig", errors="replace")
+
+
+def overriding(files: Iterable[Source], folders: Sequence[str]) -> List[Source]:
+    """The files that count, in the order of their names: one in a folder hides those with its name in the next ones"""
+    by_name: Dict[str, Source] = {}
+    for folder in folders:
+        for file in files:
+            if str(file.path.parent) == folder:
+                by_name.setdefault(file.path.name, file)
+    return [by_name[name] for name in sorted(by_name)]
 
 
 def numbered(names: Iterable[str]) -> Iterator[str]:

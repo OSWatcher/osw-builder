@@ -32,12 +32,38 @@ class HostsExtractor:
 Add `HostsExtractor()` to `EXTRACTORS` in `plugins/plugins/__init__.py`. That is all: the command line, `neogit fsck`,
 the API and the UI read the list and the manifest.
 
+## Read several files together
+
+What is true of a system can need several files: a unit and its drop-ins, the aliases of the modules and the rules of
+modprobe. Write `extract_tree` instead of `extract`, and start the entry points at `Tree`:
+
+```python
+class HostNamesExtractor:
+    manifest = Manifest(
+        name="hostnames",
+        version=1,
+        kinds={"HostName": {"address": Prop("string")}},
+        edges=(Edge("Tree", "HAS_HOST_NAME", "HostName", display="table", title="Host names"),),
+    )
+    select = Select(paths=("/etc/hosts", "/etc/hosts.d/*"))
+
+    def extract_tree(self, files: Sequence[Source]) -> Iterator[Item]:
+        ...  # `files` is sorted by path
+```
+
+- The result is attached to the root directory of the commit. Its hash covers all the files, so the same system is
+  extracted once.
+- Select by path only, and give the extractor a manifest of its own.
+- Do not put in a name what changes with each release, such as the version of the kernel: the timeline and the changes
+  follow names.
+- A bad file must not stop the others: catch `Unavailable` where you read it.
+
 ## Rules
 
 - **Select** by path (globs, ignoring case), by MIME type, or both. An extractor that selects by MIME type runs after
   `filetype`.
-- **The bytes decide:** a file is extracted once, whatever the commits and the paths that have it. Do not use the other
-  files of the commit.
+- **The bytes decide:** a file is extracted once, whatever the commits and the paths that have it. Use `extract_tree` to
+  read other files of the commit.
 - **Errors:** raise `Unavailable` when trying again is useless (not the expected format, no debug symbols published).
   Let any other exception go: the file is reported as failed, and the next run tries it again.
 - **Large trees:** `children` can be a generator. It is read while the rows are written.
