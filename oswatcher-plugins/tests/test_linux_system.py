@@ -205,9 +205,9 @@ def test_services_leaves_out_what_is_not_one(extract):
         f"{UNITS}/broken.service": "[Service\nUser=a\n",
         f"{UNITS}/template@.service": unit,
     }
-    assert extract(ServicesExtractor(), files) == dict.fromkeys(
-        ("a.service", "b.service", "template@.service"), {"user": "root"}
-    )
+    assert extract(ServicesExtractor(), files) == {
+        name: {"service": name, "user": "root"} for name in ("a.service", "b.service", "template@.service")
+    }
 
 
 def test_a_service_has_the_directives_of_its_drop_ins(extract):
@@ -237,6 +237,7 @@ Alias=other.service
     }
     assert extract(ServicesExtractor(), files) == {
         "foo-bar.service": {
+            "service": "foo-bar.service",
             "user": "foo",
             "ProtectSystem": "strict",
             "ReadOnlyPaths": "/a /b",
@@ -295,7 +296,9 @@ def policy(name, rules="", owner="user='root'"):
 )
 def test_who_can_call_a_bus_name(extract, rules, expected):
     files = {f"{BUS}/system.conf": MAIN, f"{BUS}/system.d/org.a.conf": policy("org.a", rules)}
-    assert extract(BusExtractor(), files) == {"org.a": {"user": "root", "activatable": 0, "any_user": expected}}
+    assert extract(BusExtractor(), files) == {
+        "org.a": {"bus_name": "org.a", "user": "root", "activatable": 0, "any_user": expected}
+    }
 
 
 def test_the_policies_of_all_the_files_are_one(extract):

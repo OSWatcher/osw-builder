@@ -137,9 +137,14 @@ def _activatable(files: Sequence[Source]) -> Dict[str, str]:
 class BusExtractor:
     manifest = Manifest(
         name="bus",
-        version=1,
+        version=2,
         kinds={
-            "BusName": {"user": Prop("string"), "activatable": Prop("int", format="flag"), "any_user": Prop("string")}
+            "BusName": {
+                "bus_name": Prop("string"),
+                "user": Prop("string"),
+                "activatable": Prop("int", format="flag"),
+                "any_user": Prop("string"),
+            }
         },
         edges=(Edge("Tree", "HAS_BUS_NAME", "BusName", display="table", title="D-Bus names"),),
     )
@@ -152,6 +157,7 @@ class BusExtractor:
         activatable = _activatable(files)
         for name, user in sorted({**_owners(policies), **activatable}.items()):
             props = {
+                "bus_name": name,
                 "user": user,
                 "activatable": int(name in activatable),
                 "any_user": callable_by_any_user(name, policies),

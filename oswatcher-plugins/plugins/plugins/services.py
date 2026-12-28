@@ -187,8 +187,9 @@ class ServicesExtractor:
 
     manifest = Manifest(
         name="services",
-        version=1,
-        kinds={"SystemdService": {"user": Prop("string"), **{name: Prop("string") for name in (*SWITCHES, *LISTS)}}},
+        version=2,
+        # with its name: two services that are confined alike are not the same thing
+        kinds={"SystemdService": {name: Prop("string") for name in ("service", "user", *SWITCHES, *LISTS)}},
         edges=(Edge("Tree", "HAS_SYSTEMD_SERVICE", "SystemdService", display="table", title="Services"),),
     )
     select = SELECT
@@ -196,7 +197,7 @@ class ServicesExtractor:
     def extract_tree(self, files: Sequence[Source]) -> Iterator[Item]:
         services, _ = read_services(files)
         for name, assignments in sorted(services.items()):
-            props = {"user": service_user(assignments)}
+            props = {"service": name, "user": service_user(assignments)}
             for directive in SWITCHES:
                 if values := _values(assignments, directive):
                     props[directive] = BOOLEANS.get(values[-1].lower(), values[-1])

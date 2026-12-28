@@ -261,7 +261,8 @@ of a service, the masked ones, and the links to a file outside of the `systemd/s
 
 | Node | Property | Type | Description |
 |---|---|---|---|
-| `SystemdService` | `user` | string | `root` by default, `dynamic` for `DynamicUser=` without a name |
+| `SystemdService` | `service` | string | Same as the name |
+| | `user` | string | `root` by default, `dynamic` for `DynamicUser=` without a name |
 | | `ProtectSystem`, `PrivateTmp`, `SystemCallFilter`, ... | string | The directives of `systemd.exec` that confine a service, absent when they are not set. Booleans are `yes` or `no`, and the values of a list are separated by spaces |
 
 The drop-ins of one instance (`getty@tty1.service.d`) are not read.
@@ -277,7 +278,8 @@ Attached to the root `Tree`.
 
 | Node | Property | Type | Description |
 |---|---|---|---|
-| `BusName` | `user` | string | Who runs the service: the user of its unit, else of its activation file, else who the policies let have the name |
+| `BusName` | `bus_name` | string | Same as the name |
+| | `user` | string | Who runs the service: the user of its unit, else of its activation file, else who the policies let have the name |
 | | `activatable` | integer | 1 if the bus starts the service when it is called |
 | | `any_user` | string | Whether the policies let a user without any special group call `all`, `some` or `none` of its methods |
 
