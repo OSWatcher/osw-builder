@@ -1,0 +1,280 @@
+# Copyright 2021-2026 Mathieu Tarral
+# SPDX-License-Identifier: Apache-2.0
+
+"""What Secure Boot checks in an EFI image: who signed it, its SBAT generations, and the certificates it trusts
+
+Whether an image is revoked is not one of its properties: they refer to the lists of the manifest `revocation`.
+"""
+
+import hashlib
+import re
+import struct
+from typing import Dict, Iterable, Iterator, List, Optional, Tuple
+
+from neogit.resource import Edge, Item, Manifest, Prop, Ref, Select, Source
+
+from plugins.linux_config import numbered
+from plugins.plugins.elf import PropValue, present
+from plugins.secure_boot import (
+    CERT_SHA256,
+    CERT_X509,
+    Signature,
+    find,
+    read_certificate,
+    read_sbat,
+    read_signature,
+    read_signature_lists,
+    sbat_level,
+)
+
+SUBSYSTEMS = {
+    10: "efi_application",
+    11: "efi_boot_service_driver",
+    12: "efi_runtime_driver",
+    13: "efi_rom",
+}
+MACHINES = {0x14C: "i386", 0x1C2: "arm", 0x8664: "amd64", 0xAA64: "arm64", 0x5064: "riscv64", 0x6264: "loongarch64"}
+PKCS_SIGNED_DATA = 2
+SHIM_VERSION = re.compile(rb"\$Version: ([^$\0]{1,80}?) \$")
+
+CERTIFICATE = {
+    "subject": Prop("string"),
+    "issuer": Prop("string"),
+    "not_before": Prop("string"),
+    "not_after": Prop("string"),
+}
+
+
+class Image:
+    """The parts of a PE file that a signature is about. Raises ValueError or struct.error if it is not one"""
+
+    def __init__(self, data: bytes):
+        self.data = data
+        (header,) = struct.unpack_from("<I", data, 0x3C)
+        if data[:2] != b"MZ" or data[header : header + 4] != b"PE\0\0":
+            raise ValueError("this is not a PE file")
+        coff = struct.unpack_from("<HHIIIH", data, header + 4)
+        self.machine, sections, _, symbols, symbol_count, optional_size = coff
+        optional = header + 24
+        (magic,) = struct.unpack_from("<H", data, optional)
+        (self.subsystem,) = struct.unpack_from("<H", data, optional + 68)
+        self._checksum = optional + 64
+        directories = optional + (112 if magic == 0x20B else 96)
+        (count,) = struct.unpack_from("<I", data, directories - 4)
+        self._certificates = directories + 4 * 8
+        # the only directory with a file offset
+        self.table = struct.unpack_from("<II", data, self._certificates) if count > 4 else (0, 0)
+        # the long names follow the symbols, 18 bytes each
+        names = symbols + symbol_count * 18
+        self.sections = [
+            self._section(optional + optional_size + 40 * index, names if symbols else 0) for index in range(sections)
+        ]
+
+    def _section(self, offset: int, names: int) -> Tuple[bytes, bytes]:
+        name, size, _, raw_size, start = struct.unpack_from("<8sIIII", self.data, offset)
+        name = name.rstrip(b"\0")
+        if name[:1] == b"/" and name[1:].isdigit() and names:
+            long_name = names + int(name[1:])
+            name = self.data[long_name : long_name + 64].partition(b"\0")[0]
+        # the file has more, for the alignment. A size of 0 is from old linkers
+        return name, self.data[start : start + min(size or raw_size, raw_size)]
+
+    def section(self, name: bytes) -> bytes:
+        # without a table of long names, they are cut at 8 characters
+        return next((content for found, content in self.sections if found in (name, name[:8])), b"")
+
+    def digest(self, algorithm: str) -> str:
+        """The Authenticode hash: of all the file, without what signing it changes"""
+        # shortcut: firmware hashes section by section, so without what is between two of them: do the same if
+        # signature_matches is ever 0 on a file that boots
+        offset, size = self.table
+        digest = hashlib.new(algorithm)
+        view = memoryview(self.data)
+        digest.update(view[: self._checksum])
+        digest.update(view[self._checksum + 4 : self._certificates])
+        digest.update(view[self._certificates + 8 : offset or None])
+        if offset:
+            digest.update(view[offset + size :])
+        return digest.hexdigest()
+
+    def signatures(self) -> Iterator[bytes]:
+        offset, size = self.table
+        end = min(offset + size, len(self.data))
+        while offset and offset + 8 < end:
+            length, _, kind = struct.unpack_from("<IHH", self.data, offset)
+            if length <= 8:
+                raise ValueError("damaged certificate table")
+            if kind == PKCS_SIGNED_DATA:
+                yield self.data[offset + 8 : offset + length]
+            offset += (length + 7) // 8 * 8
+
+
+def _signers(signatures: List[Signature]) -> Iterator[Item]:
+    for signature in signatures:
+        for role, certificates in (("signer", signature.signers), ("chain", signature.others)):
+            for certificate in certificates:
+                yield Item("BootSigner", certificate.subject, {**certificate.props, "role": role})
+
+
+def _sbat(image: Image) -> Iterator[Item]:
+    for row in read_sbat(image.section(b".sbat")):
+        component, generation = row[0], int(row[1])
+        props: Dict[str, Optional[PropValue]] = {
+            "component": component,
+            "generation": generation,
+            "level": sbat_level(component, generation),
+            "vendor": find(row, 2),
+            "package": find(row, 3),
+            "version": find(row, 4),
+            "url": find(row, 5),
+        }
+        yield Item("SbatEntry", component, present(props))
+
+
+def _embedded(image: Image) -> Iterator[Item]:
+    """What shim accepts and refuses, in addition to the firmware: cert.S in its sources"""
+    # shortcut: shim 0.4 and older have them in .data, where nothing leads to them: look for certificates there if what
+    # the distributions of 2012 and 2013 trusted is studied
+    section = image.section(b".vendor_cert")
+    if len(section) < 16:
+        return
+    allowed_size, denied_size, allowed, denied = struct.unpack_from("<4I", section)
+    for kind, start, size in (("VendorCertificate", allowed, allowed_size), ("DeniedCertificate", denied, denied_size)):
+        data = section[start : start + size]
+        if data[:1] == b"\x30":
+            certificate = read_certificate(data)
+            yield Item(kind, certificate.subject, certificate.props)
+        elif len(data) >= 28:
+            for signature_type, _, content in read_signature_lists(data):
+                if signature_type == CERT_X509:
+                    certificate = read_certificate(content)
+                    yield Item(kind, certificate.subject, certificate.props)
+                elif signature_type == CERT_SHA256 and start == denied:
+                    yield Item("DeniedHash", content.hex(), {"sha256": content.hex()})
+                else:
+                    raise ValueError(f"unexpected signature type {signature_type}")
+
+
+def _sbat_policies(image: Image) -> Iterator[Item]:
+    """The revocation levels that shim writes in the firmware: sbat_var.S in its sources"""
+    section = image.section(b".sbatlevel")
+    if len(section) < 12 or section[:4] != bytes(4):
+        return
+    for policy, offset in zip(("automatic", "latest"), struct.unpack_from("<II", section, 4)):
+        for component, generation, *date in read_sbat(section[4 + offset :]):
+            props: Dict[str, Optional[PropValue]] = {
+                "policy": policy,
+                "component": component,
+                "generation": int(generation),
+                "date": find(date, 0),
+            }
+            yield Item("SbatPolicy", f"{policy} {component}", present(props))
+
+
+def _unique(items: Iterator[Item]) -> List[Item]:
+    """Two signatures can have the same certificate, and two certificates the same name"""
+    distinct = list({(item.kind, item.name, *item.props.items()): item for item in items}.values())
+    names = numbered(item.name for item in distinct)
+    return [Item(item.kind, name, item.props) for name, item in zip(names, distinct)]
+
+
+def _together(values: Iterable[str]) -> Optional[str]:
+    return " + ".join(dict.fromkeys(values)) or None
+
+
+class BootImageExtractor:
+    manifest = Manifest(
+        name="bootimage",
+        version=1,
+        kinds={
+            "BootImage": {
+                "authenticode_sha256": Prop(
+                    "string",
+                    refs=(Ref("RevokedImage", "sha256", "Revoked"), Ref("DeniedHash", "sha256", "Denied by a shim")),
+                ),
+                "machine": Prop("string"),
+                "subsystem": Prop("string"),
+                "signatures": Prop("int"),
+                "signer": Prop("string"),
+                "issuer": Prop("string"),
+                "signature_matches": Prop("int", "flag"),
+                "shim_version": Prop("string"),
+                "sbat": Prop("int", "flag"),
+            },
+            "SbatEntry": {
+                "component": Prop("string"),
+                "generation": Prop("int"),
+                "level": Prop("string", refs=(Ref("RevokedSbat", "level", "Revoked"),)),
+                "vendor": Prop("string"),
+                "package": Prop("string"),
+                "version": Prop("string"),
+                "url": Prop("string"),
+            },
+            "BootSigner": {
+                **CERTIFICATE,
+                "role": Prop("string"),
+                "sha256": Prop(
+                    "string",
+                    refs=(
+                        Ref("RevokedCertificate", "sha256", "Revoked"),
+                        Ref("DeniedCertificate", "sha256", "Denied by a shim"),
+                    ),
+                ),
+            },
+            "VendorCertificate": {**CERTIFICATE, "sha256": Prop("string")},
+            "DeniedCertificate": {**CERTIFICATE, "sha256": Prop("string")},
+            "DeniedHash": {"sha256": Prop("string")},
+            "SbatPolicy": {
+                "policy": Prop("string"),
+                "component": Prop("string"),
+                "generation": Prop("int"),
+                "date": Prop("string"),
+            },
+        },
+        edges=(
+            Edge("Blob", "HAS_BOOT_IMAGE", "BootImage", display="tree", title="Boot image"),
+            Edge("BootImage", "HAS_SBAT_ENTRY", "SbatEntry"),
+            Edge("BootImage", "HAS_SIGNER", "BootSigner"),
+            Edge("BootImage", "HAS_VENDOR_CERTIFICATE", "VendorCertificate"),
+            Edge("BootImage", "HAS_DENIED_CERTIFICATE", "DeniedCertificate"),
+            Edge("BootImage", "HAS_DENIED_HASH", "DeniedHash"),
+            Edge("BootImage", "HAS_SBAT_POLICY", "SbatPolicy"),
+        ),
+    )
+
+    def __init__(self, select: Select):
+        self.select = select
+
+    def extract(self, src: Source) -> Iterator[Item]:
+        with src.local_path() as path:
+            data = path.read_bytes()
+        try:
+            image = Image(data)
+        except (ValueError, struct.error):
+            return
+        if image.subsystem not in SUBSYSTEMS:
+            return
+        # a damaged signature is an error to look at: the firmware would refuse the image
+        signatures = [read_signature(document) for document in image.signatures()]
+        sbat = _unique(_sbat(image))
+        signers = [certificate for signature in signatures for certificate in signature.signers]
+        matches = int(all(s.digest == image.digest(s.algorithm) for s in signatures)) if signatures else None
+        version = SHIM_VERSION.search(data)
+        props: Dict[str, Optional[PropValue]] = {
+            "authenticode_sha256": image.digest("sha256"),
+            "machine": MACHINES.get(image.machine, f"{image.machine:#x}"),
+            "subsystem": SUBSYSTEMS[image.subsystem],
+            "signatures": len(signatures),
+            "signer": _together(certificate.subject for certificate in signers),
+            "issuer": _together(certificate.issuer for certificate in signers),
+            "signature_matches": matches,
+            "shim_version": version[1].decode(errors="replace") if version else None,
+            "sbat": int(bool(sbat)),
+        }
+        children = [
+            *sbat,
+            *_unique(_signers(signatures)),
+            *_unique(_embedded(image)),
+            *_unique(_sbat_policies(image)),
+        ]
+        yield Item("BootImage", "image", present(props), children=children)

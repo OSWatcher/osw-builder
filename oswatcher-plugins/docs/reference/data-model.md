@@ -301,6 +301,68 @@ A second child with the same name and other properties is `name (2)`.
 | | `characteristics` | string | Hexadecimal |
 | `PeRichEntry` | `product`, `build`, `count` | integer | |
 
+## bootimage
+
+The PE files with an EFI subsystem: shim, GRUB, the tools of shim, Linux kernels with an EFI stub, Windows boot managers.
+Whether one is revoked is not stored, because it changes and the file does not: the properties marked → refer to the nodes
+of [revocation](#revocation), and readers look for the first list that has the same value.
+
+| Relationship | `name` |
+|---|---|
+| `(Blob)-[:HAS_BOOT_IMAGE]->(BootImage)` | `image` |
+| `(BootImage)-[:HAS_SBAT_ENTRY]->(SbatEntry)` | The component: `grub`, `grub.debian` |
+| `(BootImage)-[:HAS_SIGNER]->(BootSigner)` | Subject of the certificate |
+| `(BootImage)-[:HAS_VENDOR_CERTIFICATE]->(VendorCertificate)` | Subject. What a shim trusts in addition to the firmware |
+| `(BootImage)-[:HAS_DENIED_CERTIFICATE]->(DeniedCertificate)` | Subject. What a shim refuses (its vendor dbx) |
+| `(BootImage)-[:HAS_DENIED_HASH]->(DeniedHash)` | The Authenticode hash that a shim refuses |
+| `(BootImage)-[:HAS_SBAT_POLICY]->(SbatPolicy)` | `<policy> <component>` |
+
+A second child with the same name is `name#2`.
+
+| Node | Property | Type | Description |
+|---|---|---|---|
+| `BootImage` | `authenticode_sha256` | string | What a signature signs and the dbx lists. Not the hash of the file. → `RevokedImage`, `DeniedHash` |
+| | `machine`, `subsystem` | string | `amd64`, `efi_application`, ... |
+| | `signatures` | integer | How many. They are not verified |
+| | `signer`, `issuer` | string | Common names of the certificates that signed, and of the ones that issued them. Several are joined by ` + ` |
+| | `signature_matches` | integer | 1 if every signature has the digest of this file. Absent without a signature |
+| | `shim_version` | string | Shim since 0.7 only |
+| | `sbat` | integer | 1 if it has SBAT metadata |
+| `SbatEntry` | `component`, `vendor`, `package`, `version`, `url` | string | |
+| | `generation` | integer | |
+| | `level` | string | `<component>,<generation>`. → `RevokedSbat` |
+| `BootSigner` | `role` | string | `signer`, or `chain` for the other certificates of the signature |
+| | `sha256` | string | Of the certificate. → `RevokedCertificate`, `DeniedCertificate` |
+| `BootSigner`, `VendorCertificate`, `DeniedCertificate` | `subject`, `issuer`, `not_before`, `not_after` | string | Common names, and days |
+| `DeniedHash` | `sha256` | string | |
+| `SbatPolicy` | `policy` | string | `automatic` is what shim writes in the firmware, `latest` what it writes when told to |
+| | `component`, `date` | string | |
+| | `generation` | integer | The oldest one that can run |
+
+## revocation
+
+What Secure Boot refuses, from the three forms of the lists: the signed updates of the UEFI variable dbx, the JSON
+description of the same list by Microsoft, and the SBAT levels of shim.
+
+| Relationship | `name` |
+|---|---|
+| `(Blob)-[:HAS_REVOCATION]->(RevokedImage)` | The Authenticode hash |
+| `(Blob)-[:HAS_REVOCATION]->(RevokedCertificate)` | SHA-256 of the certificate, or SHA-1 in the JSON |
+| `(Blob)-[:HAS_REVOCATION]->(RevokedSbat)` | `<component>,<generation>`: one node per refused generation |
+| `(Blob)-[:HAS_REVOCATION]->(RevokedSvn)` | GUID of a Windows boot application |
+
+| Node | Property | Type | Description |
+|---|---|---|---|
+| `RevokedImage` | `sha256` | string | The only property in a dbx update. The others come from the JSON |
+| | `machine`, `file`, `company`, `description`, `authority` | string | As Microsoft wrote them |
+| | `added` | string | When Microsoft says that it was added |
+| | `optional` | integer | 1 if the default update does not have it |
+| `RevokedCertificate` | `sha256`, `sha1`, `subject`, `issuer`, `not_before`, `not_after`, `description`, `added` | string | |
+| `RevokedSbat` | `level`, `component` | string | |
+| | `generation` | integer | |
+| `RevokedSvn` | `application`, `version` | string | The oldest version that can run |
+| | `file`, `description`, `added` | string | |
+
 ## strings
 
 Only stored by `runner extract <commit> strings`. The runs of at least 6 printable ASCII characters in `.rodata*` (ELF) or

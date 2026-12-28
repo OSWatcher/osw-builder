@@ -26,6 +26,8 @@ poetry install
 | `systemd` | Units of the system manager | Sections and directives |
 | `elf` | ELF executables and shared objects | Hardening flags, toolchain, needed libraries, imports, exports, sections |
 | `pe` | PE files with code | Hardening flags, toolchain, signature, version, imports, exports, sections |
+| `bootimage` | PE files that EFI runs: shim, GRUB, Linux kernels, `bootmgfw.efi` | Authenticode hash, who signed it, SBAT generations, and what a shim accepts and refuses |
+| `revocation` | Updates of the UEFI dbx, and SBAT levels | The images, certificates and generations that Secure Boot refuses |
 | `strings` | The same as `elf` and `pe` | Strings of the read-only data. Only runs when named |
 
 ## Usage

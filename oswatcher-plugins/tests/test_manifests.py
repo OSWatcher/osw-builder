@@ -109,6 +109,66 @@ PE = """
   ]
 }
 """
+BOOTIMAGE = """
+{
+  "name": "bootimage",
+  "version": 1,
+  "kinds": {
+    "BootImage": {"props": {"authenticode_sha256": {"type": "string", "refs": [{"kind": "RevokedImage", "prop":
+      "sha256", "title": "Revoked"}, {"kind": "DeniedHash", "prop": "sha256", "title": "Denied by a shim"}]},
+      "machine": {"type": "string"}, "subsystem": {"type": "string"}, "signatures": {"type": "int"}, "signer":
+      {"type": "string"}, "issuer": {"type": "string"}, "signature_matches": {"type": "int", "format": "flag"},
+      "shim_version": {"type": "string"}, "sbat": {"type": "int", "format": "flag"}}},
+    "SbatEntry": {"props": {"component": {"type": "string"}, "generation": {"type": "int"}, "level": {"type":
+      "string", "refs": [{"kind": "RevokedSbat", "prop": "level", "title": "Revoked"}]}, "vendor": {"type": "string"},
+      "package": {"type": "string"}, "version": {"type": "string"}, "url": {"type": "string"}}},
+    "BootSigner": {"props": {"subject": {"type": "string"}, "issuer": {"type": "string"}, "not_before": {"type":
+      "string"}, "not_after": {"type": "string"}, "role": {"type": "string"}, "sha256": {"type": "string", "refs":
+      [{"kind": "RevokedCertificate", "prop": "sha256", "title": "Revoked"}, {"kind": "DeniedCertificate", "prop":
+      "sha256", "title": "Denied by a shim"}]}}},
+    "VendorCertificate": {"props": {"subject": {"type": "string"}, "issuer": {"type": "string"}, "not_before":
+      {"type": "string"}, "not_after": {"type": "string"}, "sha256": {"type": "string"}}},
+    "DeniedCertificate": {"props": {"subject": {"type": "string"}, "issuer": {"type": "string"}, "not_before":
+      {"type": "string"}, "not_after": {"type": "string"}, "sha256": {"type": "string"}}},
+    "DeniedHash": {"props": {"sha256": {"type": "string"}}},
+    "SbatPolicy": {"props": {"policy": {"type": "string"}, "component": {"type": "string"}, "generation": {"type":
+      "int"}, "date": {"type": "string"}}}
+  },
+  "edges": [
+    {"from": "Blob", "rel": "HAS_BOOT_IMAGE", "to": "BootImage", "display": "tree", "title": "Boot image"},
+    {"from": "BootImage", "rel": "HAS_SBAT_ENTRY", "to": "SbatEntry"},
+    {"from": "BootImage", "rel": "HAS_SIGNER", "to": "BootSigner"},
+    {"from": "BootImage", "rel": "HAS_VENDOR_CERTIFICATE", "to": "VendorCertificate"},
+    {"from": "BootImage", "rel": "HAS_DENIED_CERTIFICATE", "to": "DeniedCertificate"},
+    {"from": "BootImage", "rel": "HAS_DENIED_HASH", "to": "DeniedHash"},
+    {"from": "BootImage", "rel": "HAS_SBAT_POLICY", "to": "SbatPolicy"}
+  ]
+}
+"""
+REVOCATION = """
+{
+  "name": "revocation",
+  "version": 1,
+  "kinds": {
+    "RevokedImage": {"props": {"sha256": {"type": "string"}, "machine": {"type": "string"}, "file": {"type":
+      "string"}, "company": {"type": "string"}, "description": {"type": "string"}, "authority": {"type": "string"},
+      "added": {"type": "string"}, "optional": {"type": "int", "format": "flag"}}},
+    "RevokedCertificate": {"props": {"sha256": {"type": "string"}, "sha1": {"type": "string"}, "subject": {"type":
+      "string"}, "issuer": {"type": "string"}, "not_before": {"type": "string"}, "not_after": {"type": "string"},
+      "description": {"type": "string"}, "added": {"type": "string"}}},
+    "RevokedSbat": {"props": {"level": {"type": "string"}, "component": {"type": "string"}, "generation": {"type":
+      "int"}}},
+    "RevokedSvn": {"props": {"application": {"type": "string"}, "version": {"type": "string"}, "file": {"type":
+      "string"}, "description": {"type": "string"}, "added": {"type": "string"}}}
+  },
+  "edges": [
+    {"from": "Blob", "rel": "HAS_REVOCATION", "to": "RevokedImage", "display": "table", "title": "Revocations"},
+    {"from": "Blob", "rel": "HAS_REVOCATION", "to": "RevokedCertificate", "display": "table", "title": "Revocations"},
+    {"from": "Blob", "rel": "HAS_REVOCATION", "to": "RevokedSbat", "display": "table", "title": "Revocations"},
+    {"from": "Blob", "rel": "HAS_REVOCATION", "to": "RevokedSvn", "display": "table", "title": "Revocations"}
+  ]
+}
+"""
 STRINGS = """
 {
   "name": "strings",
@@ -120,7 +180,9 @@ STRINGS = """
 
 
 @pytest.mark.parametrize(
-    "expected", [WINREG, SYMBOLS, ELF, PE, STRINGS], ids=["winreg", "symbols", "elf", "pe", "strings"]
+    "expected",
+    [WINREG, SYMBOLS, ELF, PE, BOOTIMAGE, REVOCATION, STRINGS],
+    ids=["winreg", "symbols", "elf", "pe", "bootimage", "revocation", "strings"],
 )
 def test_manifest_is_the_normative_one(expected):
     document = json.loads(expected)
@@ -135,7 +197,7 @@ def test_extractors_with_the_same_name_have_the_same_manifest():
 
 def test_labels_and_entry_points_belong_to_one_manifest():
     labels = [kind for manifest in MANIFESTS for kind in manifest.kinds]
-    rels = [edge.rel for manifest in MANIFESTS for edge in manifest.entry_points]
+    rels = [rel for manifest in MANIFESTS for rel in {edge.rel for edge in manifest.entry_points}]
     assert len(set(labels)) == len(labels)
     assert len(set(rels)) == len(rels)
 
