@@ -45,7 +45,8 @@ FLAGS, BIND_NOW, FLAGS_1, NOW = 0x1E, 8, 0x6FFFFFFB, 1
     "patch, changes",
     [
         (lambda image: None, {}),
-        (lambda image: patch_segment(image, GNU_STACK, GNU_STACK, 7), {"nx": 0}),
+        (lambda image: patch_segment(image, GNU_STACK, GNU_STACK, 7), {"stack": "executable"}),
+        (lambda image: patch_segment(image, GNU_STACK, 0, 6), {"stack": "no header"}),
         (lambda image: patch_segment(image, GNU_RELRO, 0, 4), {"relro": "none"}),
         # one of the two flags is enough
         (lambda image: patch_tag(image, (FLAGS, BIND_NOW), (FLAGS, 0)), {}),
@@ -61,7 +62,7 @@ FLAGS, BIND_NOW, FLAGS_1, NOW = 0x1E, 8, 0x6FFFFFFB, 1
         (lambda image: patch_tag(image, (FLAGS_1, NOW), (21, 0)), {"pie": 1}),
         (lambda image: struct.pack_into("<H", image, 16, 2), {"type": "exec", "pie": 0}),
     ],
-    ids=["none", "nx", "no relro", "FLAGS_1", "FLAGS", "partial relro", "pie", "exec"],
+    ids=["none", "executable stack", "no stack header", "no relro", "FLAGS_1", "FLAGS", "partial relro", "pie", "exec"],
 )
 def test_hardening_flags(tmp_path, patch, changes):
     image = bytearray(GOLDEN.read_bytes())
@@ -71,13 +72,46 @@ def test_hardening_flags(tmp_path, patch, changes):
     assert elf.props == {**expected.props, **changes}
 
 
+# mov %fs:0x28,%rax
+CANARY_READ = b"\x64\x48\x8b\x04\x25\x28\0\0\0"
+
+
 def test_canary_and_fortified(tmp_path):
+    """Without the symbol, the code tells that there is a canary"""
     image = (
         GOLDEN.read_bytes().replace(b"__stack_chk_fail", b"__stack_chk_none").replace(b"_sprintf_chk", b"_sprintf_abc")
     )
     (tmp_path / "file").write_bytes(image)
     (elf,) = extract(tmp_path / "file")
-    assert (elf.props["canary"], elf.props["fortified"]) == (0, 0)
+    assert (elf.props["canary"], elf.props["fortified"]) == (1, 0)
+    # the code reads something else, and what is after it does not count
+    first = image.index(CANARY_READ)
+    image = image.replace(b"\x25\x28\0\0\0", b"\x25\x30\0\0\0") + CANARY_READ
+    (tmp_path / "file").write_bytes(image)
+    (elf,) = extract(tmp_path / "file")
+    assert elf.props["canary"] == 0
+    # mov %rax,0x28(%rbx) and mov %rax,0x28(%rsp): it goes to another thread, and to the stack
+    for store, canary in ((b"\x48\x89\x43\x28", 0), (b"\x48\x89\x44\x24\x28", 1)):
+        code = CANARY_READ + store
+        (tmp_path / "file").write_bytes(image[:first] + code + image[first + len(code) :])
+        (elf,) = extract(tmp_path / "file")
+        assert elf.props["canary"] == canary
+
+
+@pytest.mark.parametrize(
+    "path, rust",
+    [
+        (b"/usr/src/rustc-1.85.0/library/std/src/panicking.rs", 1),
+        (b"/rustc/90b35a6239c3d8bdabc530a6a0816f7ff89a0aaf/library/core/src/str/mod.rs", 1),
+        (b"/builddir/build/BUILD/rustc-1.35.0-src/src/libcore/result.rs", 1),
+        # a program that knows about Rust
+        (b"RUST_BACKTRACE rust_eh_personality /usr/bin/rustc", 0),
+    ],
+)
+def test_rust_binary(tmp_path, path, rust):
+    (tmp_path / "file").write_bytes(GOLDEN.read_bytes() + path)
+    (elf,) = extract(tmp_path / "file")
+    assert elf.props["rust"] == rust
 
 
 def test_fortifiable_imports(tmp_path):

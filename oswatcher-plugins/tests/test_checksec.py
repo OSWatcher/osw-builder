@@ -29,7 +29,7 @@ def checksec_flags(kind, props):
         return {
             "relro": {"none": "No", "partial": "Partial", "full": "Full"}[props["relro"]],
             "canary": bool(props["canary"]),
-            "nx": bool(props["nx"]),
+            "nx": props["stack"] == "not executable",
             "pie": {None: "DSO", 0: "No", 1: "PIE"}[props.get("pie")],
             "rpath": "rpath" in props,
             "runpath": "runpath" in props,

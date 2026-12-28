@@ -6,6 +6,7 @@
 The hardening flags have the meaning of checksec.py: https://github.com/Wenzel/checksec.py
 """
 
+import re
 from collections import Counter
 from typing import Any, Dict, Iterable, Iterator, Mapping, Optional, Set, Union
 
@@ -23,6 +24,15 @@ FILE_TYPES = {"EXECUTABLE": "exec", "DYNAMIC": "dyn"}
 SYMBOL_TYPES = {"GNU_IFUNC": "ifunc"}
 SHN_UNDEF = 0
 NT_GO_BUILD_ID = 4
+# Where the standard library of Rust was compiled. It is in its panic messages, that stripping keeps
+RUST_SOURCES = re.compile(rb"/rustc[-/][^\0]{1,60}/(library|src)/")
+# mov %fs:0x28,%rax: a read of the canary, on x86-64. Not when mov %rax,0x28(%rbx) follows: that is pthread_create,
+# which gives it to the new thread, whether there is a stack protector or not
+CANARY_READ = re.compile(
+    rb"\x64[\x48\x4c].[\x04\x0c\x14\x1c\x24\x2c\x34\x3c]\x25\x28\x00\x00\x00(?![\x48\x49\x4c\x4d]\x89[\x40-\x7f]\x28)",
+    re.DOTALL,
+)
+PF_X = 1
 # The functions that glibc has a checked variant of: __<name>_chk. Not poll, ppoll, inet_ntop and inet_pton, which got
 # theirs years after the others: the binaries of an old distribution could not use it
 FORTIFIABLE = frozenset(
@@ -159,6 +169,25 @@ def _is_go(elf) -> bool:
     return any(note.original_type == NT_GO_BUILD_ID and note.name == "Go" for note in elf.notes)
 
 
+def _stack(elf) -> str:
+    header = elf.get(lief.ELF.SEGMENT_TYPES.GNU_STACK)
+    if header is None:
+        # the kernel decides, by architecture
+        return "no header"
+    return "executable" if int(header.flags) & PF_X else "not executable"
+
+
+def _has_canary(names: Set[str], machine: str, elf, image: bytes) -> bool:
+    """Is there a function with a stack protector?
+
+    A static program, or one whose only such function never returns, does not name what is called when the check fails.
+    """
+    if not names.isdisjoint(("__stack_chk_fail", "__intel_security_cookie")):
+        return True
+    code = elf.get_section(".text") if machine == "x86_64" else None
+    return code is not None and bool(CANARY_READ.search(image, code.offset, code.offset + code.size))
+
+
 def _x86_features(elf) -> Set[str]:
     return {
         enum_name(feature)
@@ -199,7 +228,7 @@ def _init_array(elf) -> int:
     return (size.value if size else section.size if section else 0) // pointer
 
 
-def _props(elf, file_type: str) -> Dict[str, PropValue]:
+def _props(elf, file_type: str, image: bytes) -> Dict[str, PropValue]:
     machine = enum_name(elf.header.machine_type).lower()
     symbols = [(text(s.name), s) for s in elf.dynamic_symbols] + [(text(s.name), s) for s in elf.static_symbols]
     names = {name for name, _ in symbols}
@@ -214,8 +243,8 @@ def _props(elf, file_type: str) -> Dict[str, PropValue]:
         # does not apply to a shared library
         "pie": int(file_type == "dyn") if executable else None,
         "relro": _relro(elf),
-        "canary": int(not names.isdisjoint(("__stack_chk_fail", "__intel_security_cookie"))),
-        "nx": int(elf.has_nx),
+        "canary": int(_has_canary(names, machine, elf, image)),
+        "stack": _stack(elf),
         "fortified": sum(s.shndx == SHN_UNDEF and text(s.name).endswith("_chk") for s in elf.dynamic_symbols),
         "fortifiable": len(imports & FORTIFIABLE),
         "rpath": text(rpath.rpath) if rpath else None,
@@ -224,6 +253,7 @@ def _props(elf, file_type: str) -> Dict[str, PropValue]:
         "build_id": _build_id(elf),
         "comment": _comment(elf),
         "go": int(_is_go(elf)),
+        "rust": int(bool(RUST_SOURCES.search(image))),
         "ifunc": len(ifuncs),
         "init_array": _init_array(elf),
         "text_size": _section_size(elf, ".text"),
@@ -239,7 +269,7 @@ def _props(elf, file_type: str) -> Dict[str, PropValue]:
 class ElfExtractor:
     manifest = Manifest(
         name="elf",
-        version=2,
+        version=3,
         kinds={
             "Elf": {
                 "type": Prop("string"),
@@ -247,7 +277,7 @@ class ElfExtractor:
                 "pie": Prop("int", "flag"),
                 "relro": Prop("string"),
                 "canary": Prop("int", "flag"),
-                "nx": Prop("int", "flag"),
+                "stack": Prop("string"),
                 "fortified": Prop("int"),
                 "fortifiable": Prop("int"),
                 "cet_ibt": Prop("int", "flag"),
@@ -258,6 +288,7 @@ class ElfExtractor:
                 "build_id": Prop("string"),
                 "comment": Prop("string"),
                 "go": Prop("int", "flag"),
+                "rust": Prop("int", "flag"),
                 "ifunc": Prop("int"),
                 "init_array": Prop("int"),
                 "text_size": Prop("int"),
@@ -282,6 +313,7 @@ class ElfExtractor:
     def extract(self, src: Source) -> Iterator[Item]:
         with src.local_path() as path:
             elf = parse_elf(str(path))
+            image = path.read_bytes()
         file_type = elf and FILE_TYPES.get(enum_name(elf.header.file_type))
         if not file_type:
             return
@@ -291,4 +323,4 @@ class ElfExtractor:
             *unique(_exports(elf)),
             *unique(_sections(elf)),
         ]
-        yield Item("Elf", "elf", _props(elf, file_type), children=children)
+        yield Item("Elf", "elf", _props(elf, file_type, image), children=children)
