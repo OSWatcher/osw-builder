@@ -90,12 +90,21 @@ def test_canary_and_fortified(tmp_path):
     (tmp_path / "file").write_bytes(image)
     (elf,) = extract(tmp_path / "file")
     assert elf.props["canary"] == 0
-    # mov %rax,0x28(%rbx) and mov %rax,0x28(%rsp): it goes to another thread, and to the stack
-    for store, canary in ((b"\x48\x89\x43\x28", 0), (b"\x48\x89\x44\x24\x28", 1)):
-        code = CANARY_READ + store
+    offset = CANARY_READ[4:]
+    for code, canary in (
+        # mov %rax,0x28(%rbx) and mov %rax,0x28(%rsp): it goes to another thread, and to the stack
+        (CANARY_READ + b"\x48\x89\x43\x28", 0),
+        (CANARY_READ + b"\x48\x89\x44\x24\x28", 1),
+        # mov %rax,%fs:0x28 and movq $0,%fs:0x28 set it
+        (b"\x64\x48\x89\x04" + offset, 0),
+        (b"\x64\x48\xc7\x04" + offset + bytes(4), 0),
+        # sub %fs:0x28,%rdx checks it, also when something else set it before
+        (b"\x64\x48\x2b\x14" + offset, 1),
+        (b"\x64\x48\x89\x04" + offset + b"\x64\x48\x2b\x14" + offset, 1),
+    ):
         (tmp_path / "file").write_bytes(image[:first] + code + image[first + len(code) :])
         (elf,) = extract(tmp_path / "file")
-        assert elf.props["canary"] == canary
+        assert elf.props["canary"] == canary, code.hex()
 
 
 @pytest.mark.parametrize(

@@ -43,7 +43,7 @@ SYMBOLS = """
 ELF = """
 {
   "name": "elf",
-  "version": 3,
+  "version": 4,
   "kinds": {
     "Elf": {"props": {
       "type": {"type": "string"}, "machine": {"type": "string"}, "pie": {"type": "int", "format": "flag"},

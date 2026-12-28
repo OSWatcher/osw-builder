@@ -26,10 +26,12 @@ SHN_UNDEF = 0
 NT_GO_BUILD_ID = 4
 # Where the standard library of Rust was compiled. It is in its panic messages, that stripping keeps
 RUST_SOURCES = re.compile(rb"/rustc[-/][^\0]{1,60}/(library|src)/")
-# mov %fs:0x28,%rax: a read of the canary, on x86-64. Not when mov %rax,0x28(%rbx) follows: that is pthread_create,
-# which gives it to the new thread, whether there is a stack protector or not
+# A read of the canary, on x86-64: sub, xor, cmp or mov %fs:0x28,%rax. Not mov %rax,%fs:0x28, the start of the C library
+# that sets it, nor a read before mov %rax,0x28(%rbx), pthread_create that gives it to the new thread: these are there
+# whether there is a stack protector or not
 CANARY_READ = re.compile(
-    rb"\x64[\x48\x4c].[\x04\x0c\x14\x1c\x24\x2c\x34\x3c]\x25\x28\x00\x00\x00(?![\x48\x49\x4c\x4d]\x89[\x40-\x7f]\x28)",
+    rb"\x64[\x48\x4c][\x2b\x33\x39\x3b\x8b][\x04\x0c\x14\x1c\x24\x2c\x34\x3c]\x25\x28\x00\x00\x00"
+    rb"(?![\x48\x49\x4c\x4d]\x89[\x40-\x7f]\x28)",
     re.DOTALL,
 )
 PF_X = 1
@@ -269,7 +271,7 @@ def _props(elf, file_type: str, image: bytes) -> Dict[str, PropValue]:
 class ElfExtractor:
     manifest = Manifest(
         name="elf",
-        version=3,
+        version=4,
         kinds={
             "Elf": {
                 "type": Prop("string"),
