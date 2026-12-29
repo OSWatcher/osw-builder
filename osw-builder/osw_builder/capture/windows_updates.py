@@ -31,7 +31,13 @@ from .source import CACHE_DIR, System
 
 CATALOGUE = Path(__file__).parent.parent / "windows_updates.yaml"
 AMD64 = 0x8664
-SUBSETS = ("boot", "core", "all")
+# each one with the lists of the catalogue that it has
+SUBSETS = {
+    "boot": ("boot",),
+    "core": ("boot", "core"),
+    "all": ("boot", "core", "all"),
+    "secureboot": ("secureboot",),
+}
 STEPS = ("quarter", "month")
 # any: the symbol server, then the packages for what it does not have
 SOURCES = ("any", "packages")
@@ -60,8 +66,7 @@ class Update(NamedTuple):
 
 
 class Line(NamedTuple):
-    # when the first version was released, and its files by path. The index can have none
-    released: Optional[date]
+    # the files of the first version, by path. The index can have none
     first: Dict[str, File]
     # in the order of their versions
     updates: List[Update]
@@ -71,8 +76,7 @@ class Line(NamedTuple):
 
 
 def read_paths(catalogue: Mapping[str, Any], subset: str) -> List[str]:
-    """The paths of a subset, which has the ones before it"""
-    return [path for name in SUBSETS[: SUBSETS.index(subset) + 1] for path in catalogue["files"][name]]
+    return [path for name in SUBSETS[subset] for path in catalogue["files"][name]]
 
 
 def _paths(entry: Mapping[str, Any]) -> Iterator[str]:
@@ -97,7 +101,6 @@ def read_line(index: Mapping[str, Mapping[str, Any]], versions: Sequence[str], p
     """
     by_path = {path.lower(): path for path in paths}
     first: Dict[str, File] = {}
-    released: Optional[date] = None
     updates: Dict[str, Tuple[Tuple[date, List[int]], str, Dict[str, File]]] = {}
     for name, document in index.items():
         for sha256, entry in document.items():
@@ -120,7 +123,6 @@ def read_line(index: Mapping[str, Mapping[str, Any]], versions: Sequence[str], p
                         # the later versions of a line are its first one with updates
                         if version == versions[0]:
                             first.update(files)
-                            released = date.fromisoformat(details["windowsVersionInfo"]["releaseDate"])
                         continue
                     about = details["updateInfo"]
                     build = [int(number) for number in about["releaseVersion"].split(".")[1:]]
@@ -128,32 +130,45 @@ def read_line(index: Mapping[str, Mapping[str, Any]], versions: Sequence[str], p
                     _, _, known = updates.setdefault(update, (order, about.get("heading", update), {}))
                     known.update(files)
     ordered = sorted(updates.items(), key=lambda item: item[1][0])
-    return Line(released, first, [Update(name, order[0], title, files) for name, (order, title, files) in ordered])
+    return Line(first, [Update(name, order[0], title, files) for name, (order, title, files) in ordered])
 
 
-def states(line: Line) -> Iterator[Tuple[Update, Dict[str, File]]]:
-    """Each update with the files of the system that has it: one that the update does not have is in its last version"""
+def states(line: Line, whole: Optional[str] = None) -> Iterator[Tuple[Update, Dict[str, File]]]:
+    """Each update with the files of the system that has it: one that the update does not have is in its last version
+
+    The first version comes before every update, whatever the dates say: the index gives it the day when everyone could
+    have this Windows, and new computers can have had it, and its updates, for months.
+
+    Args:
+        whole: a directory that updates replace as a whole: a file that they do not have was removed
+    """
     state = line.first
     for update in line.updates:
-        # the ones before the first version are of its previews
-        if line.released is None or update.day >= line.released:
-            state = {**state, **update.files}
-            yield update, state
+        if whole and any(path.startswith(whole) for path in update.files):
+            state = {path: file for path, file in state.items() if not path.startswith(whole)}
+        state = {**state, **update.files}
+        yield update, state
 
 
-def select(line: Line, since: date, step: str, always: str) -> List[Tuple[Update, Dict[str, File]]]:
-    """The first update of each period, and the ones where a file is new"""
-    seen = {line.first[always].sha256} if always in line.first else set()
-    everything = list(states(line))
+def select(
+    line: Line,
+    since: date,
+    step: str,
+    always: Sequence[str],
+    extra: Sequence[str] = (),
+    whole: Optional[str] = None,
+) -> List[Tuple[Update, Dict[str, File]]]:
+    """The first update of each period, the ones that change one of the files of `always`, and the ones of `extra`"""
+    everything = list(states(line, whole))
     # the last one of a day has the others
     last = {f"{update.day:%Y%m%d}": update.name for update, _ in everything if update.day >= since}
-    chosen = {last[day] for day in choose(last, monthly=since.year if step == "month" else None)}
+    chosen = {last[day] for day in choose(last, monthly=since.year if step == "month" else None)}.union(extra)
+    before = line.first
     for update, state in everything:
-        if always in state and state[always].sha256 not in seen:
-            seen.add(state[always].sha256)
-            if update.day >= since:
-                chosen.add(update.name)
-    return [(update, state) for update, state in everything if update.name in chosen]
+        if any(before.get(path) != state.get(path) for path in always):
+            chosen.add(update.name)
+        before = state
+    return [(update, state) for update, state in everything if update.name in chosen and update.day >= since]
 
 
 # The bytes
@@ -418,7 +433,7 @@ def capture_updates(
     a database error or a full disk does. No package is kept.
 
     Args:
-        subset: files to capture: boot, core or all. Another branch if it is not all
+        subset: files to capture: boot, core, all, or secureboot, which is not in all. Another branch if it is not all
         step: the first update of each quarter, or of each month
         since: instead of the one of the catalogue
         source: any (the symbol server, then the packages) or packages
@@ -445,7 +460,10 @@ def capture_updates(
         branch = f"windows-updates/{build}" + ("" if subset == "all" else f":{subset}")
         start = since.date() if since else catalogue["since"]
         chosen = {
-            update.name: (update, state) for update, state in select(lines[build], start, step, catalogue["always"])
+            update.name: (update, state)
+            for update, state in select(
+                lines[build], start, step, catalogue["always"], catalogue["extra"], catalogue["whole"]
+            )
         }
         with TemporaryDirectory(dir=CACHE_DIR) as tmp:
             got = Bytes(
@@ -461,10 +479,11 @@ def capture_updates(
             if dry_run:
                 _print_plan(branch, list(chosen.values()), got)
                 continue
-            names = list(chosen)
+            # every update of the line: the branch can have some that are not chosen any more
+            names = [update.name for update in lines[build].updates]
             absent = {name for name, _ in missing(branch, names)}
             for position, name in reversed(list(enumerate(names))):
-                if name not in absent:
+                if name not in absent or name not in chosen:
                     continue
                 update, state = chosen[name]
                 try:

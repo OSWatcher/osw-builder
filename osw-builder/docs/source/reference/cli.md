@@ -187,10 +187,12 @@ osw-builder capture_updates [<line>] [--files=<SUBSET>] [--step=<STEP>] [--since
 : Build of one of the lines of `osw_builder/windows_updates.yaml`, such as `17763` (Windows 10 1809 and Server 2019). Default: all of them.
 
 `--files=<SUBSET>`
-: `boot` (9 files), `core` (13) or `all` (41). Default: `all`. The other ones have their own branches.
+: `boot` (9 files), `core` (13) or `all` (41). Default: `all`. The other ones have their own branches. `secureboot` is not in `all`: the 18 files of
+`System32\SecureBootUpdates` that Windows can write to the variables of the firmware (revocation lists, policy, SBAT level, certificates).
 
 `--step=<STEP>`
-: The first update of each `quarter`, or of each `month`. Default: `quarter`. The updates where a line gets a new driver blocklist are always added.
+: The first update of each `quarter`, or of each `month`. Default: `quarter`. Always added: the updates that change the driver blocklist or, for `secureboot`,
+a revocation list, and the ones of `extra` in the catalogue.
 
 `--since=<DATE>`
 : Only the updates released since that day (`YYYY-MM-DD`). Default: 2018.

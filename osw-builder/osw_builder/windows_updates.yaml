@@ -24,10 +24,32 @@ lines:
   # the index does not have its first version: a file is unknown until an update has it
   "28000": {name: Windows 11 26H1, versions: ["11-26H1"]}
 
-# The update where the content of this file is new in a line is always captured
-always: Windows/System32/CodeIntegrity/driversipolicy.p7b
+# The updates that change one of these files are always captured
+always:
+  - Windows/System32/CodeIntegrity/driversipolicy.p7b
+  - Windows/System32/SecureBootUpdates/dbxupdate.bin
+  - Windows/System32/SecureBootUpdates/DBXUpdate2024.bin
+  - Windows/System32/SecureBootUpdates/DBXUpdateSVN.bin
+  - Windows/System32/SecureBootUpdates/SbatLevel.txt
+  - Windows/System32/SecureBootUpdates/SKUSiPolicy.P7b
 
-# Paths, as Windows installs them. `core` has the ones of `boot`, and `all` everything
+# And these updates: their boot managers have a security version that no first update of a quarter has. None has 10.0
+extra:
+  # 6.0, 24H2 only
+  - KB5058499
+  # 11.0, one per line
+  - KB5123099
+  - KB5122876
+  - KB5122878
+  - KB5122880
+  - KB5124008
+  - KB5124012
+
+# The updates replace this directory as a whole: a file that they do not have was removed
+whole: Windows/System32/SecureBootUpdates/
+
+# Paths, as Windows installs them. `core` has the ones of `boot`, and `all` the ones of both. `secureboot` is apart, on its own
+# branch: the packages have no other source, and it has its own dates
 files:
   boot:
     - Windows/Boot/EFI/bootmgfw.efi
@@ -74,3 +96,24 @@ files:
     - Windows/System32/drivers/ntfs.sys
     - Windows/System32/drivers/srv2.sys
     - Windows/System32/drivers/tcpip.sys
+  # What Windows can write to the variables of the firmware: certificates, revoked files, certificate and versions. Not there:
+  # the scripts of the same directory, and BucketConfidenceData.cab, up to 100 MB, about the models of computers
+  secureboot:
+    - Windows/System32/SecureBootUpdates/dbupdate.bin
+    - Windows/System32/SecureBootUpdates/DBUpdate1P2023.bin
+    - Windows/System32/SecureBootUpdates/dbupdate2024.bin
+    - Windows/System32/SecureBootUpdates/DBUpdate3P2023.bin
+    - Windows/System32/SecureBootUpdates/DBUpdateOROM2023.bin
+    - Windows/System32/SecureBootUpdates/dbxupdate.bin
+    - Windows/System32/SecureBootUpdates/DBXUpdate2024.bin
+    - Windows/System32/SecureBootUpdates/DBXUpdate2024Legacy.bin
+    - Windows/System32/SecureBootUpdates/DBXUpdateKB.bin
+    - Windows/System32/SecureBootUpdates/dbxupdateLegacy.bin
+    - Windows/System32/SecureBootUpdates/DBXUpdateLegacy.cab
+    - Windows/System32/SecureBootUpdates/DBXUpdateSVN.bin
+    - Windows/System32/SecureBootUpdates/DBXUpdateSVNLegacy.bin
+    - Windows/System32/SecureBootUpdates/DBXUpdateSVNLegacy.cab
+    - Windows/System32/SecureBootUpdates/KEKUpdateCombined.bin
+    - Windows/System32/SecureBootUpdates/SbatLevel.txt
+    - Windows/System32/SecureBootUpdates/SKUSiPolicy.P7b
+    - Windows/System32/SecureBootUpdates/VbsSI_Audit.P7b

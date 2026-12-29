@@ -66,16 +66,14 @@ def entry(path, content, where, machine=0x8664, with_sha1=True):
     return {sha256(content): {"fileInfo": info, "windowsVersions": versions}}
 
 
-# two versions of one line: 1 and 2. KB0 is of a preview, KB4 does not have the loader, and KB3 has the second list
-PREVIEW = ("1", "KB0", "2020-01-01", 1)
+# two versions of one line: 1 and 2. KB4 does not have the loader, and KB3 has the second list
 FIRST = ("1", "BASE", "2020-01-15", 0)
 KB1 = ("1", "KB1", "2020-02-01", 2)
 KB2 = ("1", "KB2", "2020-03-01", 3)
 KB3 = ("1", "KB3", "2020-03-10", 4)
 KB4 = ("2", "KB4", "2020-04-10", 5)
 INDEX = {
-    "ntoskrnl.exe": entry(KERNEL, "kernel preview", [PREVIEW])
-    | entry(KERNEL, "kernel 0", [FIRST, ("2", "BASE", "2020-04-01", 0)])
+    "ntoskrnl.exe": entry(KERNEL, "kernel 0", [FIRST, ("2", "BASE", "2020-04-01", 0)])
     | entry(KERNEL, "kernel 1", [KB1])
     | entry(KERNEL, "kernel 2", [KB2, KB3])
     | entry(KERNEL, "kernel 4", [KB4])
@@ -97,20 +95,63 @@ def shas(files):
 
 def test_updates_of_a_line(line):
     assert shas(line.first) == {KERNEL: sha256("kernel 0"), LOADER: sha256("loader 0"), LIST: sha256("list 0")}
-    assert [update.name for update in line.updates] == ["KB0", "KB1", "KB2", "KB3", "KB4"]
+    assert [update.name for update in line.updates] == ["KB1", "KB2", "KB3", "KB4"]
     # neither the file of another architecture, nor the copy in another directory
     assert shas(line.updates[-1].files) == {KERNEL: sha256("kernel 4"), LIST: sha256("list 3")}
-    kernel = line.updates[1].files[KERNEL]
+    kernel = line.updates[0].files[KERNEL]
     assert kernel.symbol == f"ntoskrnl.exe/{int(sha1('kernel 1')[:7], 16):08X}1000/ntoskrnl.exe"
     assert line.first[LIST].symbol is None
 
 
 def test_a_file_that_an_update_does_not_have_is_in_its_last_version(line):
-    updates, systems = zip(*windows_updates.states(line))
-    # not the preview, that came before the first version
-    assert [update.name for update in updates] == ["KB1", "KB2", "KB3", "KB4"]
-    state = systems[-1]
+    update, state = list(windows_updates.states(line))[-1]
+    assert update.name == "KB4"
     assert shas(state) == {KERNEL: sha256("kernel 4"), LOADER: sha256("loader 1"), LIST: sha256("list 3")}
+
+
+def test_first_version_comes_before_the_updates_that_are_older_than_its_release():
+    """Windows 11 24H2: new computers had it, and its updates, three months before the date of its first version
+
+    The update of the release day only has what changed since the update before it.
+    """
+    first = ("1", "BASE", "2020-09-30", 0)
+    early = [("1", "KB1", "2020-07-30", 1), ("1", "KB2", "2020-09-10", 2)]
+    last = ("1", "KB3", "2020-09-30", 3)
+    index = {
+        "ntoskrnl.exe": entry(KERNEL, "kernel 0", [first])
+        | entry(KERNEL, "kernel 1", early)
+        | entry(KERNEL, "kernel 3", [last]),
+        "driversipolicy.p7b": entry(LIST, "list 0", [first]) | entry(LIST, "list 1", early),
+    }
+    line = windows_updates.read_line(index, ["1"], PATHS)
+    old, new = sha256("list 0"), sha256("list 1")
+    assert line.first[LIST].sha256 == old
+    assert [(update.name, state[LIST].sha256) for update, state in windows_updates.states(line)] == [
+        ("KB1", new),
+        ("KB2", new),
+        ("KB3", new),
+    ]
+
+
+SECURE_BOOT = "Windows/System32/SecureBootUpdates/"
+
+
+def test_file_that_an_update_removes_from_a_whole_directory():
+    # KB2 does not have the component. KB3 has it without the policy, and KB4 brings another one
+    paths = [KERNEL, SECURE_BOOT + "dbx.bin", SECURE_BOOT + "policy.p7b"]
+    with patch.dict(DIRECTORIES, {path: "$(runtime.system32)\\SecureBootUpdates\\" for path in paths[1:]}):
+        index = {
+            "ntoskrnl.exe": entry(KERNEL, "kernel 0", [FIRST]) | entry(KERNEL, "kernel 2", [KB2]),
+            "dbx.bin": entry(paths[1], "dbx", [KB1, KB3, KB4]),
+            "policy.p7b": entry(paths[2], "policy 1", [KB1]) | entry(paths[2], "policy 4", [KB4]),
+        }
+    line = windows_updates.read_line(index, ["1", "2"], paths)
+    has_policy = [paths[2] in state for _, state in windows_updates.states(line, SECURE_BOOT)]
+    assert has_policy == [True, True, False, True]
+    assert all(KERNEL in state for _, state in windows_updates.states(line, SECURE_BOOT))
+    # the removal has its commit too
+    chosen = windows_updates.select(line, date(2020, 1, 1), "quarter", [paths[2]], whole=SECURE_BOOT)
+    assert names(chosen) == ["KB1", "KB3", "KB4"]
 
 
 def names(chosen):
@@ -118,19 +159,23 @@ def names(chosen):
 
 
 def test_first_update_of_each_period_and_first_one_of_each_list(line):
-    assert names(windows_updates.select(line, date(2020, 1, 1), "quarter", LIST)) == ["KB1", "KB3", "KB4"]
-    assert names(windows_updates.select(line, date(2020, 1, 1), "month", LIST)) == ["KB1", "KB2", "KB3", "KB4"]
+    assert names(windows_updates.select(line, date(2020, 1, 1), "quarter", [LIST])) == ["KB1", "KB3", "KB4"]
+    assert names(windows_updates.select(line, date(2020, 1, 1), "month", [LIST])) == ["KB1", "KB2", "KB3", "KB4"]
     # a list that came before is not new
-    assert names(windows_updates.select(line, date(2020, 4, 1), "quarter", LIST)) == ["KB4"]
+    assert names(windows_updates.select(line, date(2020, 4, 1), "quarter", [LIST])) == ["KB4"]
+    assert names(windows_updates.select(line, date(2020, 1, 1), "quarter", [], ["KB2"])) == ["KB1", "KB2", "KB4"]
 
 
 def test_shipped_catalogue():
     catalogue = yaml.safe_load(windows_updates.CATALOGUE.read_text())
-    sizes = [len(windows_updates.read_paths(catalogue, subset)) for subset in windows_updates.SUBSETS]
-    assert sizes == [9, 13, 41]
-    paths = windows_updates.read_paths(catalogue, "all")
-    assert len({path.lower() for path in paths}) == 41
-    assert catalogue["always"] in windows_updates.read_paths(catalogue, "boot")
+    subsets = {name: set(windows_updates.read_paths(catalogue, name)) for name in windows_updates.SUBSETS}
+    assert {name: len(paths) for name, paths in subsets.items()} == {"boot": 9, "core": 13, "all": 41, "secureboot": 18}
+    paths = subsets["all"] | subsets["secureboot"]
+    # the index has them by name
+    assert len({path.rpartition("/")[2].lower() for path in paths}) == 41 + 18
+    assert paths.issuperset(catalogue["always"])
+    assert {path for path in paths if path.startswith(catalogue["whole"])} == subsets["secureboot"]
+    assert all(name.startswith("KB") for name in catalogue["extra"])
     assert isinstance(catalogue["since"], date) and isinstance(catalogue["packages_since"], date)
     assert all(isinstance(build, str) for build in catalogue["lines"])
 
@@ -190,9 +235,11 @@ def run(tmp_path):
             "catalogue": "https://catalogue/",
             "since": date(2020, 1, 1),
             "packages_since": date(2020, 1, 1),
-            "always": LIST,
+            "always": [LIST],
+            "extra": [],
+            "whole": SECURE_BOOT,
             "lines": {"100": {"name": "Toys 1", "versions": [1, 2]}},
-            "files": {"boot": [LOADER, LIST], "core": [KERNEL], "all": []},
+            "files": {"boot": [LOADER, LIST], "core": [KERNEL], "all": [], "secureboot": []},
         }
         (tmp_path / "updates.yaml").write_text(yaml.safe_dump(catalogue))
         fails = bool(options.pop("fails", False))
@@ -304,6 +351,11 @@ def test_run_is_resumed(run):
     captures, requested, _ = run(symbols=ALL[:3], packages={"KB3": ALL}, captured=["KB4", "KB1"])
     assert [(c.name, c.before) for c in captures] == [("KB3", "KB4")]
     assert not any("KB4" in url or "KB1" in url for _, url in requested)
+
+
+def test_captured_update_that_is_not_chosen_keeps_its_place(run):
+    captures, _, _ = run(symbols=ALL[:3], packages={"KB3": ALL}, captured=["KB4", "KB2"])
+    assert [(c.name, c.before) for c in captures] == [("KB3", "KB4"), ("KB1", "KB2")]
 
 
 def test_packages_only(run):
