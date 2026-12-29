@@ -45,6 +45,8 @@ MACHINES = {0x14C: "i386", 0x1C2: "arm", 0x8664: "amd64", 0xAA64: "arm64", 0x506
 PKCS_SIGNED_DATA = 2
 SVN_RESOURCE = "BOOTMGRSECURITYVERSIONNUMBER"
 SHIM_VERSION = re.compile(rb"\$Version: ([^$\0]{1,80}?) \$")
+# the branches of `capture_revocations`: Windows has copies of the lists, of another date
+LISTS = "revocations/"
 
 CERTIFICATE = {
     "subject": Prop("string"),
@@ -52,6 +54,14 @@ CERTIFICATE = {
     "not_before": Prop("string"),
     "not_after": Prop("string"),
 }
+
+
+def in_policy(kind: str, prop: str) -> Tuple[Ref, ...]:
+    """The rules of code integrity policies: most of them name what is allowed"""
+    return (
+        Ref(kind, prop, "In a deny rule of a code integrity policy", where={"action": "deny"}),
+        Ref(kind, prop, "In an allow rule of a code integrity policy", "neutral", where={"action": "allow"}),
+    )
 
 
 class Image:
@@ -241,9 +251,9 @@ class BootImageExtractor:
                 "authenticode_sha256": Prop(
                     "string",
                     refs=(
-                        Ref("RevokedImage", "sha256", "Revoked"),
+                        Ref("RevokedImage", "sha256", "Revoked", branches=LISTS),
                         Ref("DeniedHash", "sha256", "Denied by a shim"),
-                        Ref("CiFileRule", "digest", "In a code integrity policy"),
+                        *in_policy("CiFileRule", "digest"),
                     ),
                 ),
                 "machine": Prop("string"),
@@ -255,12 +265,12 @@ class BootImageExtractor:
                 "shim_version": Prop("string"),
                 "sbat": Prop("int", "flag"),
                 "svn": Prop("string"),
-                "svn_level": Prop("string", refs=(Ref("RevokedSvn", "level", "Revoked"),)),
+                "svn_level": Prop("string", refs=(Ref("RevokedSvn", "level", "Revoked", branches=LISTS),)),
             },
             "SbatEntry": {
                 "component": Prop("string"),
                 "generation": Prop("int"),
-                "level": Prop("string", refs=(Ref("RevokedSbat", "level", "Revoked"),)),
+                "level": Prop("string", refs=(Ref("RevokedSbat", "level", "Revoked", branches=LISTS),)),
                 "vendor": Prop("string"),
                 "package": Prop("string"),
                 "version": Prop("string"),
@@ -269,11 +279,11 @@ class BootImageExtractor:
             "BootSigner": {
                 **CERTIFICATE,
                 "role": Prop("string"),
-                "sha1": Prop("string", refs=(Ref("RevokedCertificate", "sha1", "Revoked"),)),
+                "sha1": Prop("string", refs=(Ref("RevokedCertificate", "sha1", "Revoked", branches=LISTS),)),
                 "sha256": Prop(
                     "string",
                     refs=(
-                        Ref("RevokedCertificate", "sha256", "Revoked"),
+                        Ref("RevokedCertificate", "sha256", "Revoked", branches=LISTS),
                         Ref("DeniedCertificate", "sha256", "Denied by a shim"),
                     ),
                 ),

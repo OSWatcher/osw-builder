@@ -76,25 +76,30 @@ PE = """
   "name": "pe",
   "version": 2,
   "kinds": {
-    "Pe": {"props": {"machine": {"type": "string"}, "subsystem": {"type": "string"}, "dll": {"type": "int",
-      "format": "flag"}, "dynamic_base": {"type": "int", "format": "flag"}, "high_entropy_va": {"type": "int",
-      "format": "flag"}, "nx_compat": {"type": "int", "format": "flag"}, "guard_cf": {"type": "int", "format":
-      "flag"}, "force_integrity": {"type": "int", "format": "flag"}, "appcontainer": {"type": "int", "format":
-      "flag"}, "no_seh": {"type": "int", "format": "flag"}, "safe_seh": {"type": "int", "format": "flag"}, "gs":
-      {"type": "int", "format": "flag"}, "cet_compat": {"type": "int", "format": "flag"}, "xfg": {"type": "int",
-      "format": "flag"}, "ehcont": {"type": "int", "format": "flag"}, "guard_flags": {"type": "string", "format":
-      "hex"}, "linker_version": {"type": "string"}, "timestamp": {"type": "int"}, "reproducible": {"type": "int",
-      "format": "flag"}, "managed": {"type": "int", "format": "flag"}, "rust": {"type": "int", "format": "flag"},
-      "pdb_name": {"type": "string"}, "signed": {"type": "int", "format": "flag"}, "signer": {"type": "string"},
-      "issuer": {"type": "string"}, "authenticode_sha1": {"type": "string", "refs": [{"kind": "CiFileRule",
-      "prop": "digest", "title": "In a code integrity policy"}]}, "authenticode_sha256": {"type": "string",
-      "refs": [{"kind": "CiFileRule", "prop": "digest", "title": "In a code integrity policy"}]}, "file_version":
-      {"type": "string"}, "original_filename": {"type": "string"}, "internal_name": {"type": "string"},
-      "description": {"type": "string"}, "product": {"type": "string"}, "company": {"type": "string"}}},
-    "PeSigner": {"props": {"subject": {"type": "string"}, "issuer": {"type": "string"}, "role": {"type":
-      "string"}, "tbs_hash": {"type": "string", "refs": [{"kind": "CiSigner", "prop": "tbs_hash", "title":
-      "In a code integrity policy"}]}, "publisher": {"type": "string"}, "oem": {"type": "string"}, "ekus":
-      {"type": "string"}}},
+    "Pe": {"props": {"machine": {"type": "string"}, "subsystem": {"type": "string"}, "dll": {"type": "int", "format":
+      "flag"}, "dynamic_base": {"type": "int", "format": "flag"}, "high_entropy_va": {"type": "int", "format":
+      "flag"}, "nx_compat": {"type": "int", "format": "flag"}, "guard_cf": {"type": "int", "format": "flag"},
+      "force_integrity": {"type": "int", "format": "flag"}, "appcontainer": {"type": "int", "format": "flag"},
+      "no_seh": {"type": "int", "format": "flag"}, "safe_seh": {"type": "int", "format": "flag"}, "gs": {"type":
+      "int", "format": "flag"}, "cet_compat": {"type": "int", "format": "flag"}, "xfg": {"type": "int", "format":
+      "flag"}, "ehcont": {"type": "int", "format": "flag"}, "guard_flags": {"type": "string", "format": "hex"},
+      "linker_version": {"type": "string"}, "timestamp": {"type": "int"}, "reproducible": {"type": "int", "format":
+      "flag"}, "managed": {"type": "int", "format": "flag"}, "rust": {"type": "int", "format": "flag"}, "pdb_name":
+      {"type": "string"}, "signed": {"type": "int", "format": "flag"}, "signer": {"type": "string"}, "issuer":
+      {"type": "string"}, "authenticode_sha1": {"type": "string", "refs": [{"kind": "CiFileRule", "prop": "digest",
+      "title": "In a deny rule of a code integrity policy", "where": {"action": "deny"}}, {"kind": "CiFileRule",
+      "prop": "digest", "title": "In an allow rule of a code integrity policy", "tone": "neutral", "where": {"action":
+      "allow"}}]}, "authenticode_sha256": {"type": "string", "refs": [{"kind": "CiFileRule", "prop": "digest",
+      "title": "In a deny rule of a code integrity policy", "where": {"action": "deny"}}, {"kind": "CiFileRule",
+      "prop": "digest", "title": "In an allow rule of a code integrity policy", "tone": "neutral", "where": {"action":
+      "allow"}}]}, "file_version": {"type": "string"}, "original_filename": {"type": "string"}, "internal_name":
+      {"type": "string"}, "description": {"type": "string"}, "product": {"type": "string"}, "company": {"type":
+      "string"}}},
+    "PeSigner": {"props": {"subject": {"type": "string"}, "issuer": {"type": "string"}, "role": {"type": "string"},
+      "tbs_hash": {"type": "string", "refs": [{"kind": "CiSigner", "prop": "tbs_hash", "title":
+      "In a deny rule of a code integrity policy", "where": {"action": "deny"}}, {"kind": "CiSigner", "prop":
+      "tbs_hash", "title": "In an allow rule of a code integrity policy", "tone": "neutral", "where": {"action":
+      "allow"}}]}, "publisher": {"type": "string"}, "oem": {"type": "string"}, "ekus": {"type": "string"}}},
     "PeImport": {"props": {"dll": {"type": "string"}, "function": {"type": "string"}, "delay": {"type": "int",
       "format": "flag"}}},
     "PeExport": {"props": {"function": {"type": "string"}, "ordinal": {"type": "int"}, "forwarder": {"type":
@@ -119,20 +124,24 @@ BOOTIMAGE = """
   "version": 2,
   "kinds": {
     "BootImage": {"props": {"authenticode_sha256": {"type": "string", "refs": [{"kind": "RevokedImage", "prop":
-      "sha256", "title": "Revoked"}, {"kind": "DeniedHash", "prop": "sha256", "title": "Denied by a shim"},
-      {"kind": "CiFileRule", "prop": "digest", "title": "In a code integrity policy"}]}, "machine": {"type":
-      "string"}, "subsystem": {"type": "string"}, "signatures": {"type": "int"}, "signer": {"type": "string"},
-      "issuer": {"type": "string"}, "signature_matches": {"type": "int", "format": "flag"}, "shim_version":
-      {"type": "string"}, "sbat": {"type": "int", "format": "flag"}, "svn": {"type": "string"}, "svn_level":
-      {"type": "string", "refs": [{"kind": "RevokedSvn", "prop": "level", "title": "Revoked"}]}}},
+      "sha256", "title": "Revoked", "branches": "revocations/"}, {"kind": "DeniedHash", "prop": "sha256", "title":
+      "Denied by a shim"}, {"kind": "CiFileRule", "prop": "digest", "title":
+      "In a deny rule of a code integrity policy", "where": {"action": "deny"}}, {"kind": "CiFileRule", "prop":
+      "digest", "title": "In an allow rule of a code integrity policy", "tone": "neutral", "where": {"action":
+      "allow"}}]}, "machine": {"type": "string"}, "subsystem": {"type": "string"}, "signatures": {"type": "int"},
+      "signer": {"type": "string"}, "issuer": {"type": "string"}, "signature_matches": {"type": "int", "format":
+      "flag"}, "shim_version": {"type": "string"}, "sbat": {"type": "int", "format": "flag"}, "svn": {"type":
+      "string"}, "svn_level": {"type": "string", "refs": [{"kind": "RevokedSvn", "prop": "level", "title": "Revoked",
+      "branches": "revocations/"}]}}},
     "SbatEntry": {"props": {"component": {"type": "string"}, "generation": {"type": "int"}, "level": {"type":
-      "string", "refs": [{"kind": "RevokedSbat", "prop": "level", "title": "Revoked"}]}, "vendor": {"type":
-      "string"}, "package": {"type": "string"}, "version": {"type": "string"}, "url": {"type": "string"}}},
+      "string", "refs": [{"kind": "RevokedSbat", "prop": "level", "title": "Revoked", "branches": "revocations/"}]},
+      "vendor": {"type": "string"}, "package": {"type": "string"}, "version": {"type": "string"}, "url": {"type":
+      "string"}}},
     "BootSigner": {"props": {"subject": {"type": "string"}, "issuer": {"type": "string"}, "not_before": {"type":
       "string"}, "not_after": {"type": "string"}, "role": {"type": "string"}, "sha1": {"type": "string", "refs":
-      [{"kind": "RevokedCertificate", "prop": "sha1", "title": "Revoked"}]}, "sha256": {"type": "string", "refs":
-      [{"kind": "RevokedCertificate", "prop": "sha256", "title": "Revoked"}, {"kind": "DeniedCertificate", "prop":
-      "sha256", "title": "Denied by a shim"}]}}},
+      [{"kind": "RevokedCertificate", "prop": "sha1", "title": "Revoked", "branches": "revocations/"}]}, "sha256":
+      {"type": "string", "refs": [{"kind": "RevokedCertificate", "prop": "sha256", "title": "Revoked", "branches":
+      "revocations/"}, {"kind": "DeniedCertificate", "prop": "sha256", "title": "Denied by a shim"}]}}},
     "VendorCertificate": {"props": {"subject": {"type": "string"}, "issuer": {"type": "string"}, "not_before":
       {"type": "string"}, "not_after": {"type": "string"}, "sha256": {"type": "string"}}},
     "VendorHash": {"props": {"sha256": {"type": "string"}}},
@@ -214,19 +223,20 @@ COMPONENT = """
   "name": "component",
   "version": 1,
   "kinds": {
-    "Component": {"props": {"name": {"type": "string"}, "version": {"type": "string"}, "architecture":
-      {"type": "string"}, "language": {"type": "string"}, "public_key_token": {"type": "string"}, "version_scope":
-      {"type": "string"}, "type": {"type": "string"}}},
-    "ComponentFile": {"props": {"name": {"type": "string"}, "path": {"type": "string"}, "digest": {"type":
-      "string"}, "algorithm": {"type": "string"}, "descriptor": {"type": "string"}}},
-    "ComponentKey": {"props": {"key": {"type": "string"}, "owner": {"type": "int", "format": "flag"},
-      "descriptor": {"type": "string"}}},
-    "ComponentValue": {"props": {"name": {"type": "string"}, "type": {"type": "string"}, "value": {"type":
-      "string"}, "owner": {"type": "int", "format": "flag"}}},
+    "Component": {"props": {"name": {"type": "string"}, "version": {"type": "string"}, "architecture": {"type":
+      "string"}, "language": {"type": "string"}, "public_key_token": {"type": "string"}, "version_scope": {"type":
+      "string"}, "type": {"type": "string"}}},
+    "ComponentFile": {"props": {"name": {"type": "string"}, "path": {"type": "string", "format": "path"}, "digest":
+      {"type": "string"}, "algorithm": {"type": "string"}, "descriptor": {"type": "string", "format": "sibling"}}},
+    "ComponentKey": {"props": {"key": {"type": "string"}, "owner": {"type": "int", "format": "flag"}, "descriptor":
+      {"type": "string", "format": "sibling"}}},
+    "ComponentValue": {"props": {"name": {"type": "string"}, "type": {"type": "string"}, "value": {"type": "string"},
+      "owner": {"type": "int", "format": "flag"}}},
     "ComponentDescriptor": {"props": {"name": {"type": "string"}, "sddl": {"type": "string"}}}
   },
   "edges": [
-    {"from": "Blob", "rel": "HAS_COMPONENT", "to": "Component", "display": "tree", "title": "Component"},
+    {"from": "Blob", "rel": "HAS_COMPONENT", "to": "Component", "display": "tree", "title": "Component", "identity":
+      ["name", "architecture", "language", "public_key_token"]},
     {"from": "Component", "rel": "HAS_FILE", "to": "ComponentFile"},
     {"from": "Component", "rel": "HAS_KEY", "to": "ComponentKey"},
     {"from": "ComponentKey", "rel": "HAS_VALUE", "to": "ComponentValue"},

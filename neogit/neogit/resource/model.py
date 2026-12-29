@@ -34,7 +34,7 @@ _canonical_json = json.JSONEncoder(sort_keys=True, separators=(",", ":"), ensure
 # manifest names, labels, relationship types and properties are interpolated into Cypher
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _PROP_TYPES = {"string": str, "int": int}
-_PROP_FORMATS = (None, "hex", "json", "flag")
+_PROP_FORMATS = (None, "hex", "json", "flag", "path", "sibling")
 
 
 def _check_identifiers(*names: str):
@@ -72,22 +72,33 @@ def hash_v1(kind: str, props: Mapping[str, PropValue], content: Content, childre
 class Ref:
     """What a property refers to: the nodes of a kind, of any manifest, that have the same value in one of theirs
 
-    Readers show the title, with the first commit that has such a node.
+    Readers show the title, with the first commit that has such a node. As a warning, unless the tone is neutral.
     """
 
     kind: str
     prop: str
     title: str
+    tone: Optional[str] = None
+    # start of the names of the branches whose commits date it. All of them by default
+    branches: Optional[str] = None
+    # only the nodes that have these values too
+    where: Mapping[str, PropValue] = field(factory=dict)
 
     def __attrs_post_init__(self):
-        _check_identifiers(self.kind, self.prop)
+        _check_identifiers(self.kind, self.prop, *self.where)
         if not self.title:
             raise ValueError(f"The reference to {self.kind}.{self.prop} needs a title")
+        if self.tone not in (None, "neutral"):
+            raise ValueError(f"Unknown tone {self.tone!r}")
 
 
 @frozen
 class Prop:
-    """A property stored on a node. The format is a display hint: an int that is 0 or 1 is a flag"""
+    """A property stored on a node
+
+    The format is a display hint: an int that is 0 or 1 is a flag, a path is one of a file of the same commit, and a
+    sibling is the name of an item next to this one.
+    """
 
     type: str
     format: Optional[str] = None
@@ -108,6 +119,8 @@ class Edge:
     """An allowed (from_kind)-[rel]->(to_kind)
 
     Only entry points have a display and a title. One without them is an attribute of the node, not something to browse.
+    An entry point can have an identity: the properties that make two items the same one, in two versions, when the name
+    of their file changes with the version.
     """
 
     from_kind: str
@@ -115,6 +128,7 @@ class Edge:
     to_kind: str
     display: Optional[str] = None
     title: Optional[str] = None
+    identity: Tuple[str, ...] = ()
 
 
 @frozen
@@ -156,6 +170,12 @@ class Manifest:
                 raise ValueError(f"{self.name}: edge to unknown kind {edge.to_kind}")
             if bool(edge.display) != bool(edge.title) or (edge.display and edge.from_kind in self.kinds):
                 raise ValueError(f"{self.name}: only entry points have a display, with a title: {edge}")
+            if edge.identity and (
+                edge.from_kind in self.kinds or not set(edge.identity) <= self.kinds[edge.to_kind].keys()
+            ):
+                raise ValueError(
+                    f"{self.name}: the identity of an entry point is made of properties of its kind: {edge}"
+                )
         if len(self._rels) != len(self.edges):
             raise ValueError(f"{self.name}: more than one edge between the same two kinds")
         if not self.entry_points:
@@ -186,7 +206,7 @@ class Manifest:
 
     def to_json(self) -> str:
         def is_set(_, value):
-            return value is not None and value != ()
+            return value is not None and value != () and value != {}
 
         return json.dumps(
             {
@@ -199,6 +219,7 @@ class Manifest:
                 "edges": [
                     {"from": e.from_kind, "rel": e.rel, "to": e.to_kind}
                     | ({"display": e.display, "title": e.title} if e.display else {})
+                    | ({"identity": list(e.identity)} if e.identity else {})
                     for e in self.edges
                 ],
             },
@@ -221,7 +242,14 @@ class Manifest:
                     for kind, spec in doc["kinds"].items()
                 },
                 edges=tuple(
-                    Edge(edge["from"], edge["rel"], edge["to"], edge.get("display"), edge.get("title"))
+                    Edge(
+                        edge["from"],
+                        edge["rel"],
+                        edge["to"],
+                        edge.get("display"),
+                        edge.get("title"),
+                        tuple(edge.get("identity", ())),
+                    )
                     for edge in doc["edges"]
                 ),
                 hashers=hashers or {},

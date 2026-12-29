@@ -102,7 +102,39 @@ def test_references_in_json():
     assert Manifest.from_json(manifest.to_json()) == manifest
 
 
-@pytest.mark.parametrize("ref", [("A`", "id", "T"), ("A", "id) DELETE n //", "T"), ("A", "id", "")])
+def test_where_a_reference_looks_and_what_identifies_an_item_in_json():
+    ref = Ref("Rule", "id", "Allowed", "neutral", branches="lists/", where={"action": "allow"})
+    manifest = Manifest(
+        "demo",
+        1,
+        {"Key": {"id": Prop("string", refs=(ref,)), "file": Prop("string", "path")}},
+        (Edge("Blob", "HAS_KEY", "Key", "tree", "Keys", ("id",)),),
+    )
+    document = json.loads(manifest.to_json())
+    assert document["kinds"]["Key"]["props"]["id"]["refs"] == [
+        {
+            "kind": "Rule",
+            "prop": "id",
+            "title": "Allowed",
+            "tone": "neutral",
+            "branches": "lists/",
+            "where": {"action": "allow"},
+        }
+    ]
+    assert document["edges"][0]["identity"] == ["id"]
+    assert Manifest.from_json(manifest.to_json()) == manifest
+
+
+@pytest.mark.parametrize(
+    "ref",
+    [
+        ("A`", "id", "T"),
+        ("A", "id) DELETE n //", "T"),
+        ("A", "id", ""),
+        ("A", "id", "T", "loud"),
+        ("A", "id", "T", None, None, {"b) DELETE n //": 1}),
+    ],
+)
 def test_invalid_reference_is_rejected(ref):
     with pytest.raises(ValueError):
         Ref(*ref)
@@ -128,6 +160,7 @@ ENTRY = Edge("Blob", "HAS_A", "A", "tree", "As")
         ({"edges": (Edge("Blob", "HAS_A", "A", display="tree"),)}, "with a title"),
         ({"edges": (Edge("Blob", "HAS_A", "A", title="As"),)}, "with a title"),
         ({"edges": (Edge("Blob", "HAS A", "A", "tree", "As"),)}, "identifier"),
+        ({"edges": (Edge("Blob", "HAS_A", "A", "tree", "As", ("b",)),)}, "identity"),
         ({"edges": (ENTRY, Edge("Blob", "ALSO_A", "A", "tree", "As"))}, "more than one edge"),
         ({"edges": (Edge("A", "HAS_A", "A"),)}, "no entry point"),
         ({"hashers": {"B": lambda props, content, children: ""}}, "hasher"),

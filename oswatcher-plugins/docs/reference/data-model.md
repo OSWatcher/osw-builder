@@ -484,6 +484,8 @@ The firmware does not check a security version: the boot manager itself compares
 [refuses to run](https://support.microsoft.com/en-us/topic/kb5025885-how-to-manage-the-windows-boot-manager-revocations-for-secure-boot-changes-associated-with-cve-2023-24932-41a975df-beb2-40c1-99a3-b3ff139f832d).
 One that is older than this feature has no security version, and no reference.
 
+A reference to these kinds is dated by the branches `revocations/*` only: the copies that Windows has are of another date.
+
 ## cipolicy
 
 The code integrity policies of Windows (App Control for Business): the driver block list `driversipolicy.p7b`, the other
@@ -531,7 +533,7 @@ two can be equal to the `authenticode_*` of a file. In the driver block list of 
 1,702 are hashes of a page. So a digest that leads to no stored file does not mean that the denied file is not stored: look for
 another rule about it.
 
-**A reference from a certificate is not a denial.** Most signer rules also want a publisher, an OEM or a file with a version: compare
+**A reference from a certificate is not a denial**, even to a deny rule: it is one for each action, `deny` and `allow`. Most signer rules also want a publisher, an OEM or a file with a version: compare
 them all. A file that is only signed by a catalog has no `PeSigner`, and most files of Windows are, so such a rule cannot be
 decided for them.
 

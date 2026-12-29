@@ -68,7 +68,9 @@ class HostNamesExtractor:
   Let any other exception go: the file is reported as failed, and the next run tries it again.
 - **Large trees:** `children` can be a generator. It is read while the rows are written.
 - **Version:** increase `Manifest.version` when the extractor gives something else for the same file. The next run
-  extracts the files again.
+  extracts the files again. Not for what only the readers use: titles, formats, references, identity.
+- **File names with a version:** when each version of an item is in a file of another name, give its entry point an
+  `identity`, the properties that all the versions share. Otherwise the timeline shows each version as another item.
 - **Hashes:** do not set `Manifest.hashers`. Only the kinds older than the manifests have their own function.
 - An edge without `display` and `title` is an attribute of the file (`MimeType`), not a resource to browse.
 

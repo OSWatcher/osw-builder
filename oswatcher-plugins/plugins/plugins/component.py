@@ -178,15 +178,15 @@ class ComponentExtractor:
             },
             "ComponentFile": {
                 "name": Prop("string"),
-                "path": Prop("string"),
+                "path": Prop("string", "path"),
                 "digest": Prop("string"),
                 "algorithm": Prop("string"),
-                "descriptor": Prop("string"),
+                "descriptor": Prop("string", "sibling"),
             },
             "ComponentKey": {
                 "key": Prop("string"),
                 "owner": Prop("int", "flag"),
-                "descriptor": Prop("string"),
+                "descriptor": Prop("string", "sibling"),
             },
             "ComponentValue": {
                 "name": Prop("string"),
@@ -197,7 +197,15 @@ class ComponentExtractor:
             "ComponentDescriptor": {"name": Prop("string"), "sddl": Prop("string")},
         },
         edges=(
-            Edge("Blob", "HAS_COMPONENT", "Component", display="tree", title="Component"),
+            Edge(
+                "Blob",
+                "HAS_COMPONENT",
+                "Component",
+                display="tree",
+                title="Component",
+                # what a Windows assembly is, without its version: the name of the manifest has them all
+                identity=("name", "architecture", "language", "public_key_token"),
+            ),
             Edge("Component", "HAS_FILE", "ComponentFile"),
             Edge("Component", "HAS_KEY", "ComponentKey"),
             Edge("ComponentKey", "HAS_VALUE", "ComponentValue"),

@@ -12,9 +12,9 @@ from collections import defaultdict
 from typing import DefaultDict, Dict, Iterator, List, Optional
 
 import lief
-from neogit.resource import Edge, Item, Manifest, Prop, Ref, Select, Source
+from neogit.resource import Edge, Item, Manifest, Prop, Select, Source
 
-from plugins.plugins.bootimage import Image
+from plugins.plugins.bootimage import Image, in_policy
 from plugins.plugins.elf import PropValue, enum_name, present, text, unique
 from plugins.secure_boot import read_signers
 
@@ -38,7 +38,7 @@ VERSION_STRINGS = (
     ("ProductName", "product"),
     ("CompanyName", "company"),
 )
-IN_POLICY = (Ref("CiFileRule", "digest", "In a code integrity policy"),)
+BY_DIGEST = in_policy("CiFileRule", "digest")
 
 
 def parse_pe(path: str):
@@ -278,8 +278,8 @@ class PeExtractor:
                 "signed": Prop("int", "flag"),
                 "signer": Prop("string"),
                 "issuer": Prop("string"),
-                "authenticode_sha1": Prop("string", refs=IN_POLICY),
-                "authenticode_sha256": Prop("string", refs=IN_POLICY),
+                "authenticode_sha1": Prop("string", refs=BY_DIGEST),
+                "authenticode_sha256": Prop("string", refs=BY_DIGEST),
                 "file_version": Prop("string"),
                 "original_filename": Prop("string"),
                 "internal_name": Prop("string"),
@@ -291,7 +291,7 @@ class PeExtractor:
                 "subject": Prop("string"),
                 "issuer": Prop("string"),
                 "role": Prop("string"),
-                "tbs_hash": Prop("string", refs=(Ref("CiSigner", "tbs_hash", "In a code integrity policy"),)),
+                "tbs_hash": Prop("string", refs=in_policy("CiSigner", "tbs_hash")),
                 "publisher": Prop("string"),
                 "oem": Prop("string"),
                 "ekus": Prop("string"),
